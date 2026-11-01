@@ -1,0 +1,50 @@
+# Fallback Policy — OpenCode AutoPilot
+
+> Implements `Build_checklist.md` §4.1–§4.3. Last updated: 2026-11-01.
+
+## 1. Availability states (`src/availability/states.ts`)
+
+`AVAILABLE`, `RATE_LIMITED`, `QUOTA_EXHAUSTED`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `AUTH_ERROR`, `REQUEST_REJECTED`, `UNKNOWN`, `COOLDOWN`.
+
+- `UNKNOWN` is the safe default for unrecognized errors. (VERIFIED)
+- Transient: `RATE_LIMITED`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `REQUEST_REJECTED`, `UNKNOWN`.
+- Permanent: `QUOTA_EXHAUSTED`, `AUTH_ERROR`.
+- **Honest limitation:** provider-specific error structures are **UNKNOWN**; mapping from `opencode run` exit/stderr is **INFERRED** until live tests are authorized.
+
+## 2. Bounded state machine (`src/fallback/policy.ts`)
+
+```
+failure ──► transient & retries < max ──► RETRY (exponential backoff)
+   │
+   ├─► transient & retries ≥ max ──► FALLBACK (RATE_LIMITED) or COOLDOWN
+   │
+   ├─► QUOTA_EXHAUSTED / AUTH_ERROR / MODEL_UNAVAILABLE ──► FALLBACK (if alternative exists)
+   │
+   └─► no alternative / attempts ≥ max ──► PAUSE (ask user)
+```
+
+Config defaults: `maxRetriesBeforeCooldown=3`, `maxFallbackAttempts=3`, `cooldownMs=60000`.
+Backoff: base delay × 2^attempt (RATE_LIMITED 60s, PROVIDER_UNAVAILABLE 30s, REQUEST_REJECTED/UNKNOWN 10s).
+
+## 3. Candidate selection rules (`FallbackEngine.getEligibleAlternatives`)
+
+A candidate is eligible for fallback only if **all** hold:
+
+1. `FreePolicy.evaluate(candidate).status === 'ELIGIBLE'` — paid and unknown-pricing models are **never** selectable. (VERIFIED — test §4.3 #5)
+2. It is not the model that just failed.
+3. Its monitor state is not `COOLDOWN`/`QUOTA_EXHAUSTED`/`AUTH_ERROR`/`MODEL_UNAVAILABLE`.
+4. It is not actively cooling down (`isInCooldown`).
+
+## 4. Pause behavior
+
+When no candidate remains or the attempt cap is reached, the engine returns `PAUSE` with a `RecoveryCheckpoint` that is persisted by `CheckpointStore`. The task state is preserved for the user; **no silent paid fallback exists anywhere in the code path.**
+
+## 5. Verification status
+
+| Claim | Status |
+|---|---|
+| Bounded retries, no infinite loops | VERIFIED — simulated integration tests |
+| Paid model refusal in fallback | VERIFIED — simulated integration tests |
+| Context preserved in checkpoint | VERIFIED — simulated integration tests |
+| Live provider rate-limit/quota signal accuracy | **UNKNOWN** — needs `AUTHORIZED_TEST=true` |
+| Real session fork on failure | **NOT VERIFIED** — needs live OpenCode session |

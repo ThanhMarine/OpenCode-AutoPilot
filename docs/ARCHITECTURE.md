@@ -1,0 +1,52 @@
+# Architecture — OpenCode AutoPilot
+
+> Evidence labels: VERIFIED / OBSERVED / INFERRED / UNKNOWN / BLOCKED per `Build_checklist.md` §0.3.
+> Last updated: 2026-11-01 (Phase 1 completion).
+
+## 1. Layered design
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  Orchestration (Phase 2: Goal/Task — not yet built)     │
+├─────────────────────────────────────────────────────────┤
+│  src/fallback    FallbackEngine, FallbackPolicy,        │
+│                  SessionRecovery  (bounded state machine)│
+│  src/state       CheckpointStore, RuntimeStateStore      │
+│                  (persistent JSON, atomic writes)        │
+├─────────────────────────────────────────────────────────┤
+│  src/ranking     CapabilityRanker (capability only)      │
+│  src/availability AvailabilityMonitor, AvailabilityVerifier│
+│  src/eligibility FreePolicy (free-only gate)             │
+├─────────────────────────────────────────────────────────┤
+│  src/discovery   ModelRegistry, ModelCatalog,            │
+│                  providers/opencode-zen, openrouter      │
+│                  (provider adapters — no policy logic)   │
+└─────────────────────────────────────────────────────────┘
+```
+
+## 2. Key decisions
+
+| # | Decision | Rationale | Evidence |
+|---|---|---|---|
+| A1 | Provider adapters contain no eligibility or ranking logic | Cost policy must be centralized; adapters only normalize metadata | VERIFIED — `src/discovery/providers/*` import only `types.ts` |
+| A2 | Free eligibility is a separate gate (`FreePolicy`) applied at selection time | A model can be discovered but still ineligible; capability must never override cost | VERIFIED — `src/eligibility/free-policy.ts` |
+| A3 | Capability score and availability are independent inputs | Catalog presence ≠ availability; ranking must not imply health | VERIFIED — `CapabilityRanker` takes no availability argument |
+| A4 | Fallback is a bounded state machine: `RETRY → COOLDOWN → FALLBACK → PAUSE` | Prevents uncontrolled retry loops | VERIFIED — `src/fallback/policy.ts`, tests §4.3 #6 |
+| A5 | No direct model swap exists in OpenCode 1.19.5; fallback uses `session.fork()` | Verified against installed SDK type definitions | VERIFIED (Phase 0) — `@opencode-ai/plugin` types |
+| A6 | Checkpoints are JSON files with versioned schema, atomic writes and secret scrubbing | Restart-resume without credential exposure | VERIFIED — `src/state/*`, tests §4.3 #9 |
+| A7 | Real provider verification requires `AUTHORIZED_TEST=true` | Cost/behavior control per project rules | VERIFIED — `AvailabilityVerifier.isAuthorized()` |
+| A8 | Test runner Vitest; package manager npm; ESM (`"type": "module"`) | Matches installed Node v24 | VERIFIED |
+
+## 3. Module boundaries
+
+- **discovery → eligibility:** `NormalizedModel` only. Discovery never marks a model eligible.
+- **eligibility → fallback:** `FreePolicy` is called inside `FallbackEngine.getEligibleAlternatives`; the fallback engine cannot select a model that fails this gate.
+- **availability → fallback:** `AvailabilityMonitor` state excludes cooling-down/exhausted candidates.
+- **state ← fallback:** `SessionRecovery` produces `RecoveryCheckpoint`; `CheckpointStore` persists it (scrubbed).
+- **ranking:** used for initial selection ordering; not consulted mid-fallback (availability dominates).
+
+## 4. Unknowns (explicit)
+
+- Provider structured error payloads for rate-limit vs quota: **UNKNOWN** (Phase 0 could not verify without live calls).
+- Real `session.fork()` behavior with model change: **NOT VERIFIED** — requires live session test.
+- Ollama Cloud provider: configured-but-disabled; not implemented as adapter.

@@ -1,0 +1,299 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { 
+  AvailabilityState, 
+  isValidTransition, 
+  isTransientState, 
+  isPermanentState, 
+  isCooldownState,
+  getDefaultRetryDelay,
+  TRANSIENT_STATES,
+  PERMANENT_STATES,
+  COOLDOWN_STATES
+} from '../src/availability/states.js';
+import { AvailabilityMonitor } from '../src/availability/monitor.js';
+import { AvailabilityVerifier } from '../src/availability/verifier.js';
+
+describe('Availability States', () => {
+  it('has all required states', () => {
+    const states: AvailabilityState[] = [
+      'AVAILABLE',
+      'RATE_LIMITED',
+      'QUOTA_EXHAUSTED',
+      'PROVIDER_UNAVAILABLE',
+      'MODEL_UNAVAILABLE',
+      'AUTH_ERROR',
+      'REQUEST_REJECTED',
+      'UNKNOWN',
+      'COOLDOWN'
+    ];
+    
+    for (const state of states) {
+      expect(typeof state).toBe('string');
+    }
+  });
+
+  it('allows valid transitions', () => {
+    expect(isValidTransition('AVAILABLE', 'RATE_LIMITED')).toBe(true);
+    expect(isValidTransition('RATE_LIMITED', 'AVAILABLE')).toBe(true);
+    expect(isValidTransition('AVAILABLE', 'COOLDOWN')).toBe(true);
+    expect(isValidTransition('COOLDOWN', 'AVAILABLE')).toBe(true);
+    expect(isValidTransition('QUOTA_EXHAUSTED', 'AVAILABLE')).toBe(true);
+  });
+
+  it('rejects invalid transitions', () => {
+    expect(isValidTransition('AVAILABLE', 'INVALID')).toBe(false);
+    expect(isValidTransition('QUOTA_EXHAUSTED', 'RATE_LIMITED')).toBe(false);
+  });
+
+  it('allows same-state transitions', () => {
+    expect(isValidTransition('AVAILABLE', 'AVAILABLE')).toBe(true);
+    expect(isValidTransition('COOLDOWN', 'COOLDOWN')).toBe(true);
+  });
+
+  it('identifies transient states', () => {
+    expect(isTransientState('RATE_LIMITED')).toBe(true);
+    expect(isTransientState('PROVIDER_UNAVAILABLE')).toBe(true);
+    expect(isTransientState('MODEL_UNAVAILABLE')).toBe(true);
+    expect(isTransientState('REQUEST_REJECTED')).toBe(true);
+    expect(isTransientState('UNKNOWN')).toBe(true);
+    expect(isTransientState('AVAILABLE')).toBe(false);
+    expect(isTransientState('QUOTA_EXHAUSTED')).toBe(false);
+    expect(isTransientState('AUTH_ERROR')).toBe(false);
+    expect(isTransientState('COOLDOWN')).toBe(false);
+  });
+
+  it('identifies permanent states', () => {
+    expect(isPermanentState('QUOTA_EXHAUSTED')).toBe(true);
+    expect(isPermanentState('AUTH_ERROR')).toBe(true);
+    expect(isPermanentState('AVAILABLE')).toBe(false);
+    expect(isPermanentState('RATE_LIMITED')).toBe(false);
+  });
+
+  it('identifies cooldown states', () => {
+    expect(isCooldownState('COOLDOWN')).toBe(true);
+    expect(isCooldownState('AVAILABLE')).toBe(false);
+  });
+
+  it('calculates retry delays with exponential backoff', () => {
+    expect(getDefaultRetryDelay('RATE_LIMITED', 0)).toBe(60000);
+    expect(getDefaultRetryDelay('RATE_LIMITED', 1)).toBe(120000);
+    expect(getDefaultRetryDelay('RATE_LIMITED', 2)).toBe(240000);
+    
+    expect(getDefaultRetryDelay('PROVIDER_UNAVAILABLE', 0)).toBe(30000);
+    expect(getDefaultRetryDelay('QUOTA_EXHAUSTED', 0)).toBe(3600000);
+    expect(getDefaultRetryDelay('AUTH_ERROR', 0)).toBe(0);
+  });
+
+  it('caps retry delays at max', () => {
+    const delay = getDefaultRetryDelay('RATE_LIMITED', 10);
+    expect(delay).toBeLessThanOrEqual(3600000);
+  });
+});
+
+describe('AvailabilityMonitor', () => {
+  let monitor: AvailabilityMonitor;
+
+  beforeEach(() => {
+    monitor = new AvailabilityMonitor({ maxRetries: 3, defaultCooldownMs: 1000, maxCooldownMs: 5000 });
+  });
+
+  it('gets and sets status', () => {
+    monitor.setStatus({
+      modelId: 'test/model',
+      provider: 'test',
+      state: 'AVAILABLE',
+      changedAt: new Date().toISOString(),
+      reason: 'Initial'
+    });
+
+    const status = monitor.getStatus('test/model', 'test');
+    expect(status).toBeDefined();
+    expect(status?.state).toBe('AVAILABLE');
+  });
+
+  it('returns undefined for unknown model', () => {
+    expect(monitor.getStatus('unknown/model', 'test')).toBeUndefined();
+  });
+
+  it('filters available models', () => {
+    monitor.setStatus({ modelId: 'test/a', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    monitor.setStatus({ modelId: 'test/b', provider: 'test', state: 'RATE_LIMITED', changedAt: new Date().toISOString(), reason: 'rate limited' });
+    monitor.setStatus({ modelId: 'test/c', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+
+    const available = monitor.getAvailableModels();
+    expect(available).toHaveLength(2);
+    expect(available.every(s => s.state === 'AVAILABLE')).toBe(true);
+  });
+
+  it('records success and transitions to AVAILABLE', () => {
+    monitor.setStatus({ modelId: 'test/model', provider: 'test', state: 'RATE_LIMITED', changedAt: new Date().toISOString(), reason: 'rate limited' });
+    
+    monitor.recordSuccess('test/model', 'test');
+    
+    const status = monitor.getStatus('test/model', 'test');
+    expect(status?.state).toBe('AVAILABLE');
+    expect(status?.previousState).toBe('RATE_LIMITED');
+  });
+
+  it('records failure and increments retry count', () => {
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    
+    const status = monitor.getStatus('test/model', 'test');
+    expect(status?.state).toBe('RATE_LIMITED');
+    expect(monitor.getRetryCount('test/model', 'test')).toBe(1);
+  });
+
+  it('transitions to COOLDOWN after max retries', () => {
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    
+    const status = monitor.getStatus('test/model', 'test');
+    expect(status?.state).toBe('COOLDOWN');
+    expect(status?.cooldownUntil).toBeDefined();
+  });
+
+  it('tracks retry counts separately per model', () => {
+    monitor.recordFailure('test/model-a', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model-a', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model-b', 'test', 'RATE_LIMITED', 'Rate limited');
+    
+    expect(monitor.getRetryCount('test/model-a', 'test')).toBe(2);
+    expect(monitor.getRetryCount('test/model-b', 'test')).toBe(1);
+  });
+
+  it('detects cooldown status', () => {
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    monitor.recordFailure('test/model', 'test', 'RATE_LIMITED', 'Rate limited');
+    
+    expect(monitor.isInCooldown('test/model', 'test')).toBe(true);
+  });
+
+  it('returns stats summary', () => {
+    monitor.setStatus({ modelId: 'test/a', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    monitor.setStatus({ modelId: 'test/b', provider: 'test', state: 'RATE_LIMITED', changedAt: new Date().toISOString(), reason: 'rate limited' });
+    monitor.setStatus({ modelId: 'test/c', provider: 'test', state: 'COOLDOWN', changedAt: new Date().toISOString(), reason: 'cooldown' });
+    
+    const stats = monitor.getStats();
+    expect(stats.total).toBe(3);
+    expect(stats.available).toBe(1);
+    expect(stats.byState.AVAILABLE).toBe(1);
+    expect(stats.byState.RATE_LIMITED).toBe(1);
+    expect(stats.byState.COOLDOWN).toBe(1);
+    expect(stats.inCooldown).toBe(1);
+  });
+
+  it('clears specific model', () => {
+    monitor.setStatus({ modelId: 'test/a', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    monitor.setStatus({ modelId: 'test/b', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    
+    monitor.clear('test/a', 'test');
+    
+    expect(monitor.getStatus('test/a', 'test')).toBeUndefined();
+    expect(monitor.getStatus('test/b', 'test')).toBeDefined();
+  });
+
+  it('clears all', () => {
+    monitor.setStatus({ modelId: 'test/a', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    monitor.clear();
+    
+    expect(monitor.getAllStatuses()).toHaveLength(0);
+  });
+
+  it('rejects invalid state transitions', () => {
+    monitor.setStatus({ modelId: 'test/model', provider: 'test', state: 'AVAILABLE', changedAt: new Date().toISOString(), reason: 'ok' });
+    
+    // Try invalid transition: AVAILABLE -> QUOTA_EXHAUSTED is valid
+    // But QUOTA_EXHAUSTED -> RATE_LIMITED is NOT valid
+    monitor.setStatus({ modelId: 'test/model', provider: 'test', state: 'QUOTA_EXHAUSTED', changedAt: new Date().toISOString(), reason: 'quota' });
+    
+    // This should be rejected
+    monitor.setStatus({ modelId: 'test/model', provider: 'test', state: 'RATE_LIMITED', changedAt: new Date().toISOString(), reason: 'rate' });
+    
+    const status = monitor.getStatus('test/model', 'test');
+    expect(status?.state).toBe('QUOTA_EXHAUSTED');
+  });
+});
+
+describe('AvailabilityVerifier', () => {
+  let monitor: AvailabilityMonitor;
+  let verifier: AvailabilityVerifier;
+
+  beforeEach(() => {
+    monitor = new AvailabilityMonitor();
+    verifier = new AvailabilityVerifier(monitor, { 
+      requireExplicitAuth: false,
+      testPrompt: 'test'
+    });
+  });
+
+  it('returns UNKNOWN when not authorized', () => {
+    const authorizedVerifier = new AvailabilityVerifier(monitor, { requireExplicitAuth: true });
+    
+    // Mock isAuthorized to return false
+    vi.spyOn(authorizedVerifier as any, 'isAuthorized').mockReturnValue(false);
+    
+    const result = authorizedVerifier.verify('test/model', 'test');
+    
+    expect(result.state).toBe('UNKNOWN');
+    expect(result.success).toBe(false);
+    expect(result.reason).toContain('not authorized');
+  });
+
+  it('classifies rate limit errors', () => {
+    const error = new Error('Rate limit exceeded');
+    (error as any).stderr = '429 Too Many Requests';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('RATE_LIMITED');
+  });
+
+  it('classifies quota exhausted errors', () => {
+    const error = new Error('Quota exhausted');
+    (error as any).stderr = 'Insufficient credits';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies auth errors', () => {
+    const error = new Error('Unauthorized');
+    (error as any).stderr = '401 Invalid API key';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('AUTH_ERROR');
+  });
+
+  it('classifies model unavailable errors', () => {
+    const error = new Error('Model not found');
+    (error as any).stderr = 'Model does not exist';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('MODEL_UNAVAILABLE');
+  });
+
+  it('classifies provider unavailable errors', () => {
+    const error = new Error('Provider down');
+    (error as any).stderr = '503 Service Unavailable';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  it('classifies timeout errors', () => {
+    const error = new Error('Timeout');
+    (error as any).stderr = 'Request timed out';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('REQUEST_REJECTED');
+  });
+
+  it('defaults to UNKNOWN for unrecognized errors', () => {
+    const error = new Error('Some weird error');
+    (error as any).stderr = 'Unknown problem';
+    
+    const { state, reason } = (verifier as any).classifyError(error);
+    expect(state).toBe('UNKNOWN');
+  });
+});

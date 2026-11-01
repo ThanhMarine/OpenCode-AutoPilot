@@ -1,0 +1,50 @@
+# Session Recovery — OpenCode AutoPilot
+
+> Implements `Build_checklist.md` §4.2. Last updated: 2026-11-01.
+
+## 1. OpenCode session capabilities (installed v1.19.5)
+
+Verified from installed type definitions (`@opencode-ai/plugin/dist/index.d.ts`) in Phase 0:
+
+- `session.messages()`, `session.fork()`, `session.diff()` exist. (**VERIFIED** — types)
+- There is **no direct "swap model on current session" API**. (**VERIFIED** — absence in types)
+- Therefore fallback requires `session.fork()` (or a new session) to continue the task under a different model. (**VERIFIED** — design consequence)
+
+## 2. Checkpoint format (`RecoveryCheckpoint`)
+
+Defined in `src/fallback/recovery.ts` **before** implementation use:
+
+| Field | Purpose |
+|---|---|
+| `timestamp` | When the checkpoint was taken |
+| `taskGoal` | Original user objective (never modified by fallback) |
+| `constraints` | User constraints — copied verbatim, never dropped |
+| `currentPlan` | Remaining plan steps |
+| `completedWork` | Finished steps (not re-run on resume) |
+| `pendingWork` | Outstanding steps (disjoint from `completedWork` — tested) |
+| `changedFiles` | Files touched so far |
+| `testStatus` | `passing` / `failing` / `unknown` |
+| `modelId`, `sessionId` | Where the failure occurred |
+| `fallbackAttempt` | Which fallback hop this is |
+| `metadata` | Extensible; **secret-scrubbed before persistence** |
+
+## 3. Persistence (`src/state/`)
+
+- `CheckpointStore` — JSON file, versioned (`formatVersion=1`), atomic write (temp + rename), max-history cap, corrupt-file detection returning structured errors (never throws, never trusts the file).
+- `RuntimeStateStore` — active model/session, task goal, fallback attempts, availability statuses for restart-resume.
+- **Secret scrubbing:** any key matching `api_key|token|secret|password|authorization|credential|bearer` is written as `[REDACTED]`. (**VERIFIED** — tests §4.3 #9)
+
+## 4. Tool-replay safety
+
+- AutoPilot performs **no tool replay** on resume: recovery transfers *context* (plan/completed/pending/files), not a re-execution queue. (**VERIFIED** — no replay code exists)
+- Confirmation-before-replay for destructive actions: **BLOCKED** — no replay mechanism exists; rule reserved for Phase 2.
+- Interrupted-request vs interrupted-tool-execution testing: **BLOCKED** — requires live OpenCode session (`AUTHORIZED_TEST`).
+
+## 5. Honest recovery claims
+
+| Claim | Status |
+|---|---|
+| Checkpoint captures full task context | VERIFIED — simulated tests §4.3 #7 |
+| Checkpoint survives process restart | VERIFIED — reload test |
+| No duplicate work items after recovery | VERIFIED — simulated tests §4.3 #8 |
+| Seamless recovery on real OpenCode session | **NOT CLAIMED** — live `session.fork()` integration test outstanding |

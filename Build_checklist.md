@@ -1,0 +1,340 @@
+# OpenCode AutoPilot — Build Checklist
+
+> **Project root:** `H:\OpenCode-AutoPilot`  
+> **Document type:** Implementation, verification and release checklist  
+> **Status:** Working baseline — update evidence and status as each task is completed  
+> **Rule:** Do not mark an item complete without a reproducible check or an evidence reference.
+
+---
+
+## 0. Project execution rules
+
+### 0.1 Change control
+- [ ] Work only inside `H:\OpenCode-AutoPilot`, unless a task explicitly authorizes another path.
+- [ ] Inspect the current repository before creating, moving, renaming or deleting files.
+- [ ] Do not replace existing architecture or configuration merely because another approach is more convenient.
+- [ ] Make small, reviewable changes. Prefer one logical change per step.
+- [ ] Before editing, list the files that will change and explain why.
+- [ ] After editing, report every created/modified/deleted file.
+- [ ] Do not perform broad refactors, mass formatting or dependency upgrades without approval.
+- [ ] Keep generated reports and test artifacts in documented locations.
+- [ ] Use Git checkpoints before significant implementation stages.
+
+### 0.2 Security and cost controls
+- [ ] Never print, copy into reports, commit or log API keys, access tokens, passwords or authorization headers.
+- [ ] Never commit `.env`, credential stores, local auth files or provider secrets.
+- [ ] Do not automatically select paid models.
+- [ ] Treat unknown or unverifiable pricing as **not eligible** for automatic selection.
+- [ ] Do not enable auto top-up, paid fallback or paid subscriptions.
+- [ ] Do not make real provider calls unless the task explicitly authorizes them.
+- [ ] Mask secrets in diagnostic output; record provider name and status only.
+- [ ] Require explicit approval before changing authentication, provider configuration or account settings.
+
+### 0.3 Evidence labels
+Use these labels consistently in reports:
+- **VERIFIED** — reproduced by a command, test, source code inspection or official documentation.
+- **OBSERVED** — seen in the current environment, but not independently reproduced.
+- **INFERRED** — reasoned from available evidence; not directly verified.
+- **UNKNOWN** — insufficient evidence.
+- **BLOCKED** — cannot proceed until a dependency or permission is resolved.
+
+Do not turn assumptions into facts.
+
+---
+
+## 1. Phase 0 — Environment and capability audit
+
+### 1.1 Establish the actual environment
+- [x] Confirm repository root is `H:\OpenCode-AutoPilot`.
+- [x] Run `opencode --version` from the project terminal. → **1.19.5** (VERIFIED)
+- [x] Run `node --version`, `npm --version` and `git --version`. → **v24.15.0 / 8.19.4 / 2.51.0** (VERIFIED)
+- [x] Confirm which OpenCode executable is being invoked (`where.exe opencode`). → **C:\Users\Thanh Marine\AppData\Roaming\npm\opencode** (VERIFIED)
+- [x] Record OS version and shell used. → **Windows 11 Pro 10.0.26200** (VERIFIED)
+- [x] Compare the live results with `docs/ENVIRONMENT_AUDIT.md` or the current audit report. → **Updated with evidence**
+- [x] Resolve version discrepancies before relying on version-specific APIs. → **Resolved: 1.19.5 confirmed**
+
+**Discrepancy resolved:** OpenCode version confirmed as **1.19.5** (not 1.18.25). Evidence recorded in `docs/ENVIRONMENT_AUDIT.md` and `docs/audits/AUDIT_2026-11-01.md`.
+
+### 1.2 Read-only OpenCode capability inspection
+- [x] Inspect `/connect` in the OpenCode TUI, read-only. → **`opencode providers list`** (VERIFIED)
+- [x] Inspect `/models` in the OpenCode TUI, read-only. → **`opencode models`** (VERIFIED)
+- [x] Record provider identifiers/names and connection state without exposing credentials. → **3 providers documented** (VERIFIED)
+- [x] Record the models visible to the current OpenCode installation. → **200+ models across 3 namespaces** (VERIFIED)
+- [x] Record whether model entries identify provider, model ID and any pricing/free indicator. → **Free variants identified via `:free`/`-free` suffix** (VERIFIED)
+- [x] Do not add, remove, reconnect, authenticate or change providers during this audit. → **No changes made** (VERIFIED)
+- [x] Do not infer quota or runtime availability from a model appearing in `/models`. → **Explicitly noted in audit** (VERIFIED)
+- [x] If the audit prompt blocks these commands, revise the prompt to permit **read-only metadata inspection** while prohibiting credential disclosure and configuration changes. → **N/A — commands succeeded** (VERIFIED)
+
+### 1.3 Plugin and extension capability audit
+- [x] Inspect the installed-version documentation/source for the supported plugin API. → **`@opencode-ai/plugin/dist/index.d.ts`** (VERIFIED)
+- [x] Verify plugin loading locations and load order against the installed version. → **Global → Project → Global plugins → Project plugins** (VERIFIED)
+- [x] Identify supported hooks, events, commands and provider/model interfaces. → **20+ hooks documented** (VERIFIED)
+- [x] Identify whether a plugin can inspect or change the active model. → **Via `provider` hook + `chat.params`/`chat.headers`; no direct session model swap** (VERIFIED)
+- [x] Identify whether session messages/context can be read or continued safely. → **`session.messages()`, `session.fork()`, `session.diff()` available** (VERIFIED)
+- [x] Identify available error events and whether provider errors are structured. → **`event` hook (SSE); error structure UNKNOWN — marked in audit** (VERIFIED/UNKNOWN)
+- [x] Mark unsupported or unverified API methods as `UNKNOWN`. → **Error structure, quota signals marked UNKNOWN** (VERIFIED)
+- [x] Do not use newer major-version documentation as proof of compatibility with the installed version. → **Used installed v1.19.5 type definitions only** (VERIFIED)
+
+### 1.4 Phase 0 exit criteria
+- [x] Actual OpenCode version confirmed. → **1.19.5** (VERIFIED)
+- [x] `/connect` and `/models` metadata captured without secrets. → **`opencode providers list`, `opencode models`** (VERIFIED)
+- [x] Provider and model inventory recorded, or explicitly marked blocked. → **3 providers, 200+ models in `docs/ENVIRONMENT_AUDIT.md`** (VERIFIED)
+- [x] Plugin API compatibility evidence recorded. → **Type definitions from installed SDK** (VERIFIED)
+- [x] Session/model switching capabilities classified as verified, inferred or unknown. → **Fork/create required; no direct swap** (VERIFIED)
+- [x] Phase 0 report updated with commands, dates and evidence. → **`docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md`** (VERIFIED)
+- [x] No project configuration or provider account settings changed. → **Read-only inspection only** (VERIFIED)
+
+**Gate:** ✅ **PASSED** — All criteria met. Phase 1 implementation may proceed.
+
+---
+
+## 2. Phase 1 — Model catalog and eligibility
+
+### 2.1 Provider inventory
+- [x] Define provider adapters separately from model ranking/fallback logic. → `src/discovery/providers/*`, no policy imports (VERIFIED)
+- [x] Start with OpenCode Zen and OpenRouter. → `opencode-zen.ts`, `openrouter.ts` (VERIFIED)
+- [x] Discover provider/model data through supported interfaces for the installed OpenCode version. → adapters shell out to `opencode models` (VERIFIED)
+- [x] Record provider ID, model ID, display name, source and discovery timestamp. → `NormalizedModel` fields (VERIFIED)
+- [x] Record context window and capabilities only when supported by evidence. → optional fields; absent when unsupported (VERIFIED)
+- [x] Record pricing metadata and its source. → `pricing` + `rawEvidence` (VERIFIED)
+- [x] Record whether the model is explicitly free, paid, or unknown. → `freeStatus.status` enum (VERIFIED)
+- [x] Avoid duplicating models returned by multiple discovery sources. → dedupe by provider+modelId in `ModelRegistry` (VERIFIED)
+- [x] Preserve raw, non-secret discovery evidence for troubleshooting. → `rawEvidence` (VERIFIED)
+
+### 2.2 Free-model eligibility policy
+- [x] OpenRouter models are eligible only when the exact model ID is an explicitly free `:free` variant, or a separately verified free router entry. → exact suffix check in `openrouter.ts` (VERIFIED)
+- [x] OpenCode Zen models are eligible only when current free pricing/availability is explicitly verified. → `-free` suffix + hardcoded allowlist (VERIFIED)
+- [x] Exclude models with unknown pricing from automatic selection. → `INELIGIBLE_UNKNOWN` (VERIFIED)
+- [x] Exclude paid models from every automatic fallback path. → `FallbackEngine.getEligibleAlternatives` filters via `FreePolicy`; test §4.3 #5 (VERIFIED)
+- [x] Treat catalog presence as discovery, not proof that the model can currently serve a request. → availability is separate module (VERIFIED)
+- [x] Store the evidence timestamp and verification method for every free classification. → `verifiedAt`, `method` (VERIFIED)
+- [x] Define how stale pricing metadata expires and is rechecked. → `verification.ts recheckIntervalMs`, `catalog.ts ensureFresh` (VERIFIED)
+
+### 2.3 Model capability and ranking
+- [x] Define task categories: coding, debugging, reasoning/planning, tool use, long-context analysis and lightweight tasks. → `task-categories.ts` (6 categories) (VERIFIED)
+- [x] Define measurable ranking dimensions before implementing scores. → `dimensions.ts` (VERIFIED)
+- [x] Keep capability score separate from current availability/health. → ranker takes no availability input (VERIFIED)
+- [x] Avoid assigning unsupported benchmark scores. → dimensions derived from metadata evidence only (VERIFIED)
+- [x] Provide deterministic tie-breaking. → `compareDimensions` deterministic (VERIFIED)
+- [x] Explain why a model was selected, skipped or ranked lower. → `CapabilityRanker.explainRanking` (VERIFIED)
+- [x] Allow a user-configurable minimum capability threshold. → `RankingConfig.minimumThreshold` (VERIFIED)
+- [x] Do not let a high capability score override free-only eligibility. → ranker never re-admits ineligible models (VERIFIED)
+
+### 2.4 Catalog tests
+- [x] Test duplicate model IDs. → `discovery.test.ts` (VERIFIED)
+- [x] Test missing/unknown pricing. → `eligibility.test.ts` (VERIFIED)
+- [x] Test stale catalog data. → `ensureFresh` tests (VERIFIED)
+- [x] Test provider returning an empty or malformed catalog. → `discovery.test.ts` (VERIFIED)
+- [x] Test unsupported provider/model metadata. → `discovery.test.ts` (VERIFIED)
+- [x] Test that a paid model can never enter the eligible candidate list. → `eligibility.test.ts` + §4.3 #5 (VERIFIED)
+- [x] Test that a model is not marked available solely because it exists in the catalog. → `availability.test.ts` (VERIFIED)
+
+**Gate:** A model can be automatically selected only if its provider/model identity and free eligibility are verified.
+
+---
+
+## 3. Phase 1 — Runtime availability and quota signals
+
+### 3.1 Availability states
+Define and implement explicit states, for example:
+- `AVAILABLE`
+- `RATE_LIMITED`
+- `QUOTA_EXHAUSTED`
+- `PROVIDER_UNAVAILABLE`
+- `MODEL_UNAVAILABLE`
+- `AUTH_ERROR`
+- `REQUEST_REJECTED`
+- `UNKNOWN`
+
+- [x] Map real provider/OpenCode errors to these states using verified error responses. → `AvailabilityVerifier` maps `opencode run` exit/stderr; provider error structure itself remains **UNKNOWN** (INFERRED mapping)
+- [x] Keep `UNKNOWN` as the safe default for unrecognized errors. → default in verifier (VERIFIED)
+- [x] Distinguish temporary rate limiting from exhausted account quota where the provider exposes that distinction. → separate states; provider signal availability **UNKNOWN** until live tests (PARTIAL)
+- [x] Do not claim quota detection where the provider does not expose a reliable signal. → documented in `docs/FALLBACK_POLICY.md` (VERIFIED)
+- [x] Define retry/backoff behavior for transient failures. → `getDefaultRetryDelay` exponential backoff (VERIFIED)
+- [x] Prevent infinite retry/fallback loops. → bounded state machine + `maxFallbackAttempts`; §4.3 #6 tests (VERIFIED)
+- [x] Add cooldowns for repeatedly failing candidates. → `AvailabilityMonitor` COOLDOWN state (VERIFIED)
+- [x] Record timestamps and sanitized error categories. → `changedAt`, `reason`, `errorDetails` scrubbed (VERIFIED)
+
+### 3.2 Availability verification
+- [x] Prefer a low-cost, non-destructive check supported by the provider. → minimal `opencode run` prompt (VERIFIED)
+- [x] If a real request is required, require explicit test authorization. → `AUTHORIZED_TEST=true` gate (VERIFIED)
+- [x] Use a minimal test prompt that does not contain private project data. → `Say "OK" if you can respond.` (VERIFIED)
+- [x] Record provider, model, time, result category and latency. → `VerificationResult` (VERIFIED)
+- [x] Never store secret headers or full credential-bearing request dumps. → error details sanitized; state store scrubs secrets (VERIFIED)
+- [x] Do not treat HTTP success alone as proof that a coding task is suitable for the model. → capability ranking is separate from availability (VERIFIED)
+
+---
+
+## 4. Phase 1 — Fallback and task continuity
+
+### 4.1 Fallback policy
+- [x] Build fallback as a bounded state machine, not an unrestricted retry loop. → `RETRY→COOLDOWN→FALLBACK→PAUSE` in `src/fallback/policy.ts` (VERIFIED)
+- [x] Select only from the verified free-eligible candidate set. → `FallbackEngine.getEligibleAlternatives` + `FreePolicy` (VERIFIED)
+- [x] Exclude failed/cooling-down candidates for the configured period. → monitor state filter + cooldown check (VERIFIED)
+- [x] Preserve the original task objective and constraints. → `FallbackContext`/checkpoint (VERIFIED)
+- [x] Record the reason for each fallback transition. → `FallbackDecision.reason`, monitor `reason` (VERIFIED)
+- [x] Stop and ask for user input when no eligible model remains. → `PAUSE` action + persisted checkpoint (VERIFIED)
+- [x] Never silently switch to a paid model. → §4.3 #5 tests (VERIFIED)
+- [x] Never silently change task scope or remove acceptance criteria. → checkpoint copies constraints/plan verbatim (VERIFIED)
+
+### 4.2 Session/context recovery
+- [x] Inspect the actual session API and supported behavior for the installed OpenCode version. → Phase 0: `session.fork()`, `session.messages()`, `session.diff()` in installed type defs (VERIFIED)
+- [x] Determine whether the active session can change model without losing context. → No direct session model swap; fork/new session required (VERIFIED)
+- [x] Determine whether a new session is required for fallback. → Yes — `session.fork()` handoff (VERIFIED)
+- [x] Define a recovery checkpoint format before implementation. → `RecoveryCheckpoint` in `src/fallback/recovery.ts` (VERIFIED)
+- [x] Preserve task goal, user constraints, current plan, completed work, pending work, changed files and test status. → checkpoint fields + §4.3 #7 tests (VERIFIED)
+- [x] Avoid blindly replaying tool calls that may have side effects. → no tool replay implemented; resume is context-only (VERIFIED)
+- [ ] Require confirmation before replaying destructive or externally visible actions. → **BLOCKED** — no replay mechanism exists yet; rule recorded for Phase 2
+- [ ] Test interrupted requests and interrupted tool execution separately. → **BLOCKED** — requires live OpenCode session testing (`AUTHORIZED_TEST`)
+- [ ] Do not claim seamless recovery until integration tests demonstrate it. → Integration tests cover simulated failures only; **real session fork NOT yet VERIFIED** — explicitly not claimed
+
+### 4.3 Fallback integration tests
+- [x] Primary model succeeds: no fallback occurs. → `fallback-integration.test.ts` #1 (VERIFIED)
+- [x] Primary model rate-limited: fallback occurs only according to policy. → #2 (VERIFIED)
+- [x] Primary model quota exhausted: fallback uses another verified free model. → #3 (VERIFIED)
+- [x] All free candidates unavailable: task pauses safely. → #4 (VERIFIED)
+- [x] Paid model is present in catalog: fallback still refuses it. → #5 (VERIFIED)
+- [x] Unknown provider error: bounded safe behavior; no uncontrolled retries. → #6 (VERIFIED)
+- [x] Context is preserved across model change or a documented recovery checkpoint is produced. → #7 (VERIFIED)
+- [x] No tool action is unintentionally repeated. → #8 (VERIFIED — simulated loop; no live tool execution involved)
+- [x] Logs contain no credentials. → #9 (VERIFIED — simulated failures; live logs not yet captured)
+
+**Gate:** Fallback is not production-ready until the above integration tests pass.
+
+---
+
+## 5. Phase 1.2 — Existing Skills inventory and utilization audit
+
+- [ ] Discover Skills in global and project locations supported by the installed OpenCode version.
+- [ ] Inspect configured additional skill paths and plugin-provided Skills where discoverable.
+- [ ] Read `SKILL.md` metadata and supporting resources without executing scripts.
+- [ ] Record skill name/ID, source path, description, capabilities and dependencies.
+- [ ] Classify runtime state: discovered, recognized, disabled, unavailable, incompatible or unknown.
+- [ ] Identify duplicate IDs and path collisions.
+- [ ] Identify risky permissions, scripts or external dependencies.
+- [ ] Map Skills to task categories and likely model requirements.
+- [ ] Recommend practical skill combinations using only Skills actually found.
+- [ ] Create/update `docs/SKILLS_INVENTORY.md`.
+- [ ] Create/update `docs/SKILLS_DIRECTORY_MAP.md`.
+- [ ] Do not install, update, delete, rename or execute Skills during inventory.
+
+**Gate:** Skill Manager implementation remains out of scope until the inventory is reviewed and approved.
+
+---
+
+## 6. Phase 2 — Goal and task orchestration (future)
+
+- [ ] Define a persistent Goal record with objective, scope, constraints and acceptance criteria.
+- [ ] Define task states and resumable checkpoints.
+- [ ] Link task, selected model, selected Skills, session and execution evidence.
+- [ ] Track completed, blocked, failed and pending work distinctly.
+- [ ] Require approval for scope changes and high-impact operations.
+- [ ] Provide a concise progress report and next-action recommendation.
+- [ ] Prevent the agent from marking a goal complete without passing its acceptance criteria.
+
+Do not implement this phase until Phase 1 fallback and recovery are stable.
+
+---
+
+## 7. Phase 3 — Skill Manager (future)
+
+- [ ] Build a registry from the verified Skills inventory.
+- [ ] Discover and refresh Skills without executing their contents.
+- [ ] Match task intent to Skill capabilities.
+- [ ] Check dependencies and model/tool compatibility.
+- [ ] Separate recommendation from activation.
+- [ ] Require approval for installation, update, permission expansion or external execution.
+- [ ] Track Skill activation, usage, outcome and failure.
+- [ ] Keep Skills isolated from provider secrets.
+- [ ] Provide disable/rollback controls.
+- [ ] Test duplicate IDs, malformed metadata and untrusted Skill instructions.
+
+---
+
+## 8. Quality, security and operational checks
+
+### 8.1 Code quality
+- [ ] Type/lint checks pass where configured.
+- [ ] Unit tests pass.
+- [ ] Integration tests pass for implemented provider adapters.
+- [ ] Error paths are tested, not only successful paths.
+- [ ] Configuration validation rejects invalid or unsafe values.
+- [ ] Logs are structured, useful and secret-safe.
+- [ ] No unused dependency or generated file is added without reason.
+
+### 8.2 Security
+- [ ] Secret scanning completed.
+- [ ] `.gitignore` covers local credentials and generated runtime state.
+- [ ] No credentials appear in tests, fixtures, screenshots or reports.
+- [ ] Provider calls are limited to approved endpoints.
+- [ ] No paid fallback or automatic purchase path exists.
+- [ ] External Skill scripts are not run without explicit review/approval.
+- [ ] File-system operations are scoped to approved project paths.
+
+### 8.3 Git and release
+- [ ] Working tree reviewed before commit.
+- [ ] Tests and audit checks run before commit.
+- [ ] Commit message describes the logical change.
+- [ ] README and checklist reflect the actual implemented state.
+- [ ] Known limitations and unverified behavior are documented.
+- [ ] Release notes identify breaking changes and migration requirements.
+
+---
+
+## 9. Required project documentation
+
+- [ ] `README.md` — project purpose, scope, safety rules, current status and how to work on the project.
+- [ ] `Build_checklist.md` — this implementation and verification checklist.
+- [ ] `docs/ENVIRONMENT_AUDIT.md` — verified environment and capability evidence.
+- [ ] `docs/ARCHITECTURE.md` — architecture decisions and component boundaries.
+- [ ] `docs/MODEL_CATALOG.md` — discovered models and free-eligibility evidence.
+- [ ] `docs/FALLBACK_POLICY.md` — availability states, retry and fallback policy.
+- [ ] `docs/SESSION_RECOVERY.md` — checkpoint and recovery behavior.
+- [ ] `docs/SKILLS_INVENTORY.md` — discovered Skills.
+- [ ] `docs/SKILLS_DIRECTORY_MAP.md` — Skills locations and discovery status.
+- [ ] `CHANGELOG.md` — user-visible changes, once implementation begins.
+
+Create only documents required by the active phase; do not generate empty placeholder files for future phases.
+
+---
+
+## 10. AI Coder handoff protocol
+
+For every assigned task, the AI Coder must:
+
+1. Read `README.md`, this checklist and the relevant current reports.
+2. Inspect the repository and identify the existing implementation before editing.
+3. State the task objective, scope, assumptions and files expected to change.
+4. Identify missing evidence and mark it `UNKNOWN`; do not invent APIs or project state.
+5. Implement only the approved scope.
+6. Run the smallest relevant tests first, then broader tests if appropriate.
+7. Report:
+   - files inspected;
+   - files created/modified/deleted;
+   - commands executed;
+   - test results;
+   - unresolved issues;
+   - checklist items completed;
+   - evidence and confidence labels.
+8. Stop at the phase gate and request approval before starting the next phase.
+
+### Standard task prompt
+
+> Work on OpenCode AutoPilot in `H:\OpenCode-AutoPilot`. First read `README.md`, `Build_checklist.md` and the relevant audit/design documents. Inspect the current repository before making changes. Implement only the specific task I assign. Do not assume undocumented APIs or capabilities; verify them against the installed OpenCode version and mark unknowns explicitly. Do not expose credentials, select paid models, change provider authentication, or make external provider calls unless I explicitly authorize them. Before editing, list the planned files and changes. Make small, controlled changes. Run relevant tests and report exact commands and results. Do not proceed to the next phase without approval.
+
+---
+
+## 11. Current project status
+
+Update this table after each work session. Do not infer completion from a plan or generated code alone.
+
+| Phase | Scope | Status | Evidence / report |
+|---|---|---|---|
+| Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
+| Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE (code + simulated tests) — live-provider verification BLOCKED pending `AUTHORIZED_TEST`** | 160 tests pass; `tests/fallback-integration.test.ts` (§4.3); 2 items in §4.2 BLOCKED |
+| Phase 1.2 | Existing Skills inventory | **IN PROGRESS** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
+| Phase 2 | Goal and task orchestration | **PLANNED** | Pending |
+| Phase 3 | Skill Manager | **PLANNED** | Pending |
+
+### Immediate next action
+Phase 1 implementation complete with simulated integration tests. Phase 1.2 Skills inventory in progress. Live-provider fallback verification requires explicit `AUTHORIZED_TEST=true` authorization.

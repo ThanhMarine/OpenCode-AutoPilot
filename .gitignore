@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Runtime state (checkpoints, runtime state — may contain task data)
+.opencode-autopilot/
+
+# Environment/credentials — never commit
+.env
+.env.*
+*.pem
+*.key
+
+# Test/artifacts
+coverage/
+*.log
+
+# Editor
+.vscode/
+.idea/

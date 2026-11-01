@@ -1,0 +1,216 @@
+# OpenCode AutoPilot
+
+**OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
+
+> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) — verified with 160 simulated tests; live-provider verification pending explicit authorization.  
+> **Project directory:** `H:\OpenCode-AutoPilot`  
+> **Important:** Features described as planned are not necessarily implemented.
+
+---
+
+## 1. Project goals
+
+OpenCode AutoPilot is intended to:
+
+1. Discover models exposed by configured OpenCode providers.
+2. Identify models that are demonstrably free and exclude paid or unknown-price models from automatic selection.
+3. Rank eligible models by task suitability, such as coding, debugging, reasoning, tool use and context capacity.
+4. Detect runtime failures such as rate limits, quota exhaustion, provider outages and model unavailability where reliable signals exist.
+5. Select another eligible free model when policy allows.
+6. Preserve task intent and execution progress so work can be resumed safely.
+7. Later, inventory and manage installed OpenCode Skills and match them to tasks.
+8. Later, provide Goal tracking so an AI Coder can track objectives, acceptance criteria and unfinished work.
+
+The project prioritizes predictable behavior, transparent decisions, cost control and recoverability over autonomous activity for its own sake.
+
+## 2. Non-goals and boundaries
+
+AutoPilot is not intended to:
+
+- silently use paid models;
+- trigger purchases, subscriptions or automatic top-ups;
+- bypass provider quotas or access controls;
+- expose or collect provider credentials;
+- assume a model is available merely because it appears in a catalog;
+- claim that a task has resumed correctly without preserving and verifying its state;
+- install or execute arbitrary Skills without review and approval;
+- rewrite the user's project or change provider configuration without authorization.
+
+AutoPilot does not replace OpenCode. Its integration must use APIs and extension points verified for the OpenCode version actually installed.
+
+## 3. Core operating principles
+
+### 3.1 Free-only automatic model policy
+
+- OpenRouter: treat an exact `:free` model variant as a candidate only after confirming its identity and current metadata.
+- OpenCode Zen: include only models whose free status is explicitly verified.
+- Unknown pricing: ineligible for automatic selection.
+- Paid models: never eligible for automatic fallback.
+- Catalog discovery and runtime availability are separate checks.
+- Free status can change; record verification time and source.
+
+A free model label does not guarantee remaining quota, uptime, latency or suitability for every task.
+
+### 3.2 Safe fallback
+
+Fallback should be bounded and explainable:
+
+1. Classify the failure using verified signals.
+2. Decide whether retry, cooldown or fallback is appropriate.
+3. Select only from the free-eligible candidate set.
+4. Preserve the task objective, constraints and progress.
+5. Record the reason for switching.
+6. Pause and ask the user if no safe candidate remains.
+
+Do not blindly replay tools or side-effecting operations after interruption.
+
+### 3.3 Evidence before implementation
+
+Every important capability must be classified as:
+
+- **VERIFIED** — reproduced or supported by authoritative evidence.
+- **OBSERVED** — seen in the environment but not independently reproduced.
+- **INFERRED** — plausible conclusion, not directly verified.
+- **UNKNOWN** — evidence is insufficient.
+- **BLOCKED** — requires a missing permission, dependency or decision.
+
+Do not present assumptions as verified facts.
+
+## 4. Planned component boundaries
+
+The following is a conceptual target architecture, not a claim that these modules already exist.
+
+| Component | Responsibility |
+|---|---|
+| Provider Discovery | Discover configured providers and their exposed model catalogs |
+| Model Registry | Normalize provider/model identity and metadata |
+| Free Eligibility Policy | Enforce free-only selection and exclude unknown pricing |
+| Capability Ranker | Rank eligible models for a task type |
+| Availability Monitor | Classify provider/model runtime signals |
+| Fallback Engine | Select another eligible model under bounded policy |
+| Task/Session Recovery | Preserve task state and support safe continuation |
+| Skills Inventory / Manager | Discover, classify, recommend and later manage Skills |
+| Goal Manager | Track objectives, acceptance criteria, progress and blockers |
+| Audit and Logs | Record decisions, evidence and sanitized operational events |
+
+Keep provider-specific logic separate from policy and orchestration. A provider adapter should not independently decide whether a model is allowed to incur cost.
+
+## 5. Initial provider scope
+
+The initial provider scope is:
+
+- **OpenCode Zen**
+- **OpenRouter**
+
+Other providers may be considered later, but should not be added until the first two are understood and tested.
+
+### Model discovery is not quota detection
+
+A catalog can establish that a model is known to a provider or OpenCode. It does not necessarily establish that:
+- the account is authenticated;
+- the account has remaining quota;
+- the model is currently serving requests;
+- the model supports the required tools;
+- the model is suitable for the current task.
+
+These are separate facts and should have separate fields/statuses.
+
+## 6. Skills strategy
+
+AutoPilot should eventually help the user make better use of Skills already installed in OpenCode.
+
+The first Skills milestone is an inventory, not an installer. It should:
+- locate Skills using paths supported by the installed OpenCode version;
+- inspect metadata and supporting files without executing scripts;
+- record discovery and runtime-recognition status;
+- identify duplicates, missing dependencies and security concerns;
+- map existing Skills to real coding tasks;
+- recommend combinations based only on Skills actually found.
+
+A later Skill Manager may support discovery, registry, task matching, approval-controlled activation, compatibility checks and usage tracking. Installation, updates, permission changes and execution require explicit controls.
+
+## 7. Development workflow
+
+The project is developed in small, reviewable phases. AI Coders must read `Build_checklist.md` before starting work.
+
+### Current phases
+
+| Phase | Objective | Current status |
+|---|---|---|
+| Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
+| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete (code + simulated tests, 160 passing) — live-provider verification pending `AUTHORIZED_TEST`** |
+| Phase 1.2 | Inventory installed Skills and identify practical uses | In progress |
+| Phase 2 | Goal and task orchestration | Planned |
+| Phase 3 | Skill Manager | Planned |
+
+### Immediate next action
+
+Phase 1 implemented and verified against simulated failure scenarios (all 9 Build_checklist §4.3 integration tests pass). Phase 1.2 Skills inventory in progress. Live-provider fallback verification requires explicit `AUTHORIZED_TEST=true` authorization.
+
+## 8. Security and configuration rules
+
+- Keep secrets out of source control and documentation.
+- Use environment variables or supported local credential mechanisms.
+- Never print API keys or authorization headers.
+- Do not modify provider authentication during an audit.
+- Do not make real provider requests without explicit authorization.
+- Do not choose paid models automatically.
+- Do not execute Skill scripts during inventory.
+- Scope file operations to the project directory unless explicitly approved.
+- Review every dependency addition and configuration change.
+
+## 9. Repository documentation
+
+Expected documentation as the project grows:
+
+```text
+H:\OpenCode-AutoPilot
+├── README.md
+├── Build_checklist.md
+├── CHANGELOG.md
+└── docs
+    ├── ENVIRONMENT_AUDIT.md
+    ├── ARCHITECTURE.md
+    ├── MODEL_CATALOG.md
+    ├── FALLBACK_POLICY.md
+    ├── SESSION_RECOVERY.md
+    ├── SKILLS_INVENTORY.md
+    └── SKILLS_DIRECTORY_MAP.md
+```
+
+This is a documentation target, not a requirement to create every future file immediately. Add documents when the corresponding phase needs them.
+
+## 10. AI Coder working agreement
+
+Before changing code, an AI Coder must:
+
+1. Read this README, `Build_checklist.md` and relevant reports.
+2. Inspect the current repository and identify existing implementations.
+3. State the proposed scope and files to be changed.
+4. Verify APIs against the installed OpenCode version.
+5. Mark unknowns explicitly and avoid inventing project state.
+6. Make only the approved changes.
+7. Run relevant tests and report exact commands/results.
+8. List created, modified and deleted files.
+9. Stop at phase gates and request approval before proceeding.
+
+### Reusable instruction
+
+> Work on OpenCode AutoPilot in `H:\OpenCode-AutoPilot`. Read `README.md`, `Build_checklist.md` and relevant project reports first. Inspect the repository before editing. Implement only the task I specify, in small controlled changes. Verify OpenCode APIs against the installed version. Do not invent capabilities or mark unverified behavior as complete. Never expose credentials, automatically select paid models, change provider authentication or make external provider calls unless explicitly authorized. Before editing, list the planned files and changes. After editing, run relevant tests and report exact commands, results, changed files, unresolved issues and evidence. Stop at the phase gate and wait for approval.
+
+---
+
+## 11. Definition of success
+
+The first meaningful release should demonstrate, through repeatable tests, that AutoPilot can:
+
+- discover the intended providers and models;
+- distinguish verified-free models from paid or unknown-price models;
+- avoid paid models under all automatic selection/fallback paths;
+- identify supported runtime failure conditions;
+- switch only to an eligible alternative;
+- preserve or explicitly checkpoint task state;
+- stop safely when no eligible model remains;
+- produce useful, secret-safe audit logs.
+
+Do not declare these capabilities complete until their tests pass on the actual target OpenCode version.
