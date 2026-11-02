@@ -23,3 +23,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - Live provider rate-limit/quota signal accuracy — **UNKNOWN**.
 - Interrupted-request / interrupted-tool-execution recovery tests — **BLOCKED** (need live session).
 - No real provider calls have been made; all Phase 1 verification is simulated.
+
+### Added — Phase 1.2 (complete)
+- Read-only Skills inventory audit of OpenCode 1.19.5 global skills directory: **25 skills, metadata-only, zero scripts**.
+- `docs/SKILLS_INVENTORY.md`: inventory table, runtime classification, task-category mapping, recommended combinations, gaps.
+- `docs/SKILLS_DIRECTORY_MAP.md`: inspected locations, directory structure, discovery implications for the Phase 3 Skill Manager.
+- No skill was installed, updated, deleted, renamed or executed; no configuration was changed.

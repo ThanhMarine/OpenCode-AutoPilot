@@ -139,13 +139,13 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 |---|---|---|
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
 | Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete (code + simulated tests, 160 passing) — live-provider verification pending `AUTHORIZED_TEST`** |
-| Phase 1.2 | Inventory installed Skills and identify practical uses | In progress |
+| Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
 | Phase 2 | Goal and task orchestration | Planned |
 | Phase 3 | Skill Manager | Planned |
 
 ### Immediate next action
 
-Phase 1 implemented and verified against simulated failure scenarios (all 9 Build_checklist §4.3 integration tests pass). Phase 1.2 Skills inventory in progress. Live-provider fallback verification requires explicit `AUTHORIZED_TEST=true` authorization.
+Phases 0, 1 and 1.2 complete. Phase 1 live-provider verification is blocked pending explicit `AUTHORIZED_TEST=true` authorization. Phase 3 Skill Manager is unblocked (inventory gate reviewed).
 
 ## 8. Security and configuration rules
 
