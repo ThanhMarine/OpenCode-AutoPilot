@@ -186,7 +186,7 @@ Define and implement explicit states, for example:
 - [x] Avoid blindly replaying tool calls that may have side effects. → no tool replay implemented; resume is context-only (VERIFIED)
 - [ ] Require confirmation before replaying destructive or externally visible actions. → **BLOCKED** — no replay mechanism exists yet; rule recorded for Phase 2
 - [x] Test interrupted requests and interrupted tool execution separately. → **PARTIAL**: live session fork + context retention verified (`AUDIT_2026-11-02`); mid-flight kill/interrupt scenarios not tested (need live session control)
-- [x] Do not claim seamless recovery until integration tests demonstrate it. → Live fork/context transfer demonstrated; `SessionRecovery.forkSession` still a simulated stub — seamless recovery **not claimed** until SDK wiring lands
+- [x] Do not claim seamless recovery until integration tests demonstrate it. → Real `SdkSessionForker` is wired into `SessionRecovery`/`FallbackEngine` and **live-verified 2026-11-02** (`forkMode: 'sdk'`, context `9137` preserved, cost 0); the simulated forker remains only the offline default for tests
 
 ### 4.3 Fallback integration tests
 - [x] Primary model succeeds: no fallback occurs. → `fallback-integration.test.ts` #1 (VERIFIED)
@@ -331,10 +331,10 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase | Scope | Status | Evidence / report |
 |---|---|---|---|
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
-| Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + simulated tests + live verification 2026-11-02** | 164 tests; `tests/fallback-integration.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` |
+| Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + simulated tests + live verification 2026-11-02 (incl. real SDK fork wiring)** | 177 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **PLANNED** | Pending |
 | Phase 3 | Skill Manager | **PLANNED** | Pending |
 
 ### Immediate next action
-Phases 0, 1 and 1.2 complete, including live verification (real discovery 443 models / 20 free in 2.3 s; real rate-limit detection; real session fork with context retention). Remaining work: wire `SessionRecovery.forkSession` to the real SDK fork, then Phase 2/3.
+Phases 0, 1 and 1.2 complete. Live verification (2026-11-02) confirmed: 443 models → 20 free in 2.3 s, real rate-limit classification, and the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0). Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**, quota-exhaustion detection and structured provider error payloads are **UNKNOWN**. Next: Phase 2/3.

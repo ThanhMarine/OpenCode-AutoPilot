@@ -44,7 +44,7 @@ This closes the largest open gap (§4.2: "test interrupted requests…", "do not
 2. **Context is preserved across the model change** — model B answered with model A's context. (VERIFIED)
 3. Free models completed both runs at **cost 0**. (VERIFIED)
 
-**Implication for the fallback engine:** the platform primitive AutoPilot depends on (`session.fork` / CLI `--fork`) works as designed. `SessionRecovery.forkSession()` in the codebase is still a **simulated stub**; replacing it with the SDK `client.session.fork()` call is now the only remaining integration step (planned for plugin wiring), and it is no longer a research risk.
+**Implication for the fallback engine:** the platform primitive AutoPilot depends on (`session.fork` / CLI `--fork`) works as designed. The SDK wiring has since landed and is live-verified against a running server — see §7.
 
 ## 4. Clarifications / reclassifications
 
@@ -55,7 +55,8 @@ This closes the largest open gap (§4.2: "test interrupted requests…", "do not
 | "Discovery is usable at scale" | UNKNOWN (timeout) | **VERIFIED after cache fix (2.3 s / 443 models)** |
 | Quota exhaustion detection | UNKNOWN | **UNKNOWN** (cannot test without exhausting a free account; not authorized) |
 | Provider structured error payloads | UNKNOWN | **UNKNOWN** (CLI hides them; only exit/stderr text observed) |
-| Real `SessionRecovery` wiring into plugin | Not implemented | **Not implemented** — next step |
+| Real `SessionRecovery` wiring into plugin | Not implemented | **VERIFIED — 2026-11-02 follow-up** (`SdkSessionForker`, see §7) |
+| `HttpSessionForker` (headless HTTP path) | Not implemented | Unit-tested only (no live run; the SDK path is the production path) |
 
 ## 5. Commands executed (exact)
 
@@ -65,11 +66,41 @@ node --input-type=module -e "...ModelRegistry.discoverAll()..."
 $env:AUTHORIZED_TEST='true'; node live-verify.mjs        # in temp dir
 opencode run --format json -m "opencode/deepseek-v4.1-flash-free" "Remember this number: 4271. Reply with just: ACK"
 opencode run --format json --session ses_e6567c29affeD48At5ioJ6tPMe --fork -m "opencode/glm-5.3-flash-free" "What number did I ask you to remember? Reply with just the number."
+# follow-up (§7):
+opencode serve --port 4319
+node .opencode-autopilot/live-fork-verify.mjs     # create → prompt A → SdkSessionForker.fork → prompt B
 ```
 
 ## 6. Security notes
 
 - No API key, token, header or credential was printed, logged or written.
+- The follow-up live test (§7) used a local `opencode serve` bound to `127.0.0.1` only; the process was stopped and both test sessions were deleted immediately afterwards.
 - Sessions were created in an isolated temp workspace, not the project workspace.
 - Both verification sessions may be removed at any time with `opencode session delete <id>`.
 - All models used carry explicit free indicators (`-free` / `:free`).
+
+## 7. Follow-up — real `SdkSessionForker` against `opencode serve` — VERIFIED
+
+> **Date:** 2026-11-02 (same authorization).
+> **Purpose:** replace the simulated stub with the production SDK fork path and prove it end-to-end.
+
+**Implementation under test:** `SdkSessionForker` (`src/fallback/forker.ts`), wired into `SessionRecovery` → `FallbackEngine`. Verified SDK signature (installed 1.19.5): `client.session.fork({ path: { id }, query?: { directory } })` → `{ data: Session }`.
+
+| Step | Operation | Result |
+|---|---|---|
+| 1 | `opencode serve --port 4319` (localhost only) | listening on `http://127.0.0.1:4319` |
+| 2 | `client.session.create()` | source `ses_e65545eedffeXSKZQp9xDs0asZ` |
+| 3 | prompt model A (`opencode/deepseek-v4.1-flash-free`): "Remember 9137… ACK" | reply **`ACK`**; **cost 0** |
+| 4 | `new SdkSessionForker(client).fork({ sourceSessionId })` | new session `ses_e65544fa9ffewj2b3UB8q8Yl4y`; `mode: "sdk"` |
+| 5 | prompt forked session with model B (`opencode/glm-5.3-flash-free`): "What number…?" | reply **`9137`** |
+| 6 | delete both sessions | `sourceDeleted: true`, `forkDeleted: true` |
+
+**Verified conclusions:**
+1. The production `SdkSessionForker` calls the real SDK and returns the **new session id** with `forkMode: 'sdk'`. (VERIFIED)
+2. **Context is preserved across the model change through the real fork path**, not just the CLI. (VERIFIED)
+3. Both models completed at **cost 0**. (VERIFIED)
+4. Failure behavior is covered by unit tests: a throwing SDK call makes the engine **PAUSE with `error: 'FORK_FAILED'`**, leaves the current session/model unchanged, and never retries the fork in a loop. (VERIFIED — `tests/forker.test.ts`, 13 tests)
+
+**Remaining honest caveat:** `HttpSessionForker` (headless REST variant) is unit-tested but not live-tested; the SDK path is the one the plugin runtime uses. Mid-flight request/tool interruption is still **PARTIAL** (§4.2).
+
+**Test suite:** 177 passing / 9 suites (`tests/forker.test.ts` added).

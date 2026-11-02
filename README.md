@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) — verified with 160 simulated tests; live-provider verification pending explicit authorization.  
+> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) — **177 tests** plus live verification on 2026-11-02, including the real SDK session fork.  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -138,14 +138,14 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 | Phase | Objective | Current status |
 |---|---|---|
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
-| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — simulated tests + live verification 2026-11-02** |
+| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 177 tests + live verification 2026-11-02 (incl. real `SdkSessionForker`)** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
 | Phase 2 | Goal and task orchestration | Planned |
 | Phase 3 | Skill Manager | Planned |
 
 ### Immediate next action
 
-Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, and real session fork preserving context across a model change (see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`). Next: wire `SessionRecovery.forkSession` to the real SDK fork, then Phase 2/3.
+Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, and the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0) — see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`. Next: Phase 2/3.
 
 ## 8. Security and configuration rules
 

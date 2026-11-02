@@ -38,7 +38,7 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 
 - AutoPilot performs **no tool replay** on resume: recovery transfers *context* (plan/completed/pending/files), not a re-execution queue. (**VERIFIED** — no replay code exists)
 - Confirmation-before-replay for destructive actions: **BLOCKED** — no replay mechanism exists; rule reserved for Phase 2.
-- Interrupted-request vs interrupted-tool-execution testing: **BLOCKED** — requires live OpenCode session (`AUTHORIZED_TEST`).
+- Interrupted-request vs interrupted-tool-execution testing: **PARTIAL** — live session control is now authorized and fork/context transfer is verified; mid-flight kill/interrupt scenarios are still untested.
 
 ## 5. Honest recovery claims
 
@@ -48,5 +48,5 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 | Checkpoint survives process restart | VERIFIED — reload test |
 | No duplicate work items after recovery | VERIFIED — simulated tests §4.3 #8 |
 | `session.fork` creates a new session and preserves context across a model change | **VERIFIED — live, 2026-11-02** (`AUDIT_2026-11-02_LIVE_VERIFICATION.md`) |
-| AutoPilot's `SessionRecovery` wired to the real fork | **NOT YET** — simulated stub; remaining integration step |
-| Seamless recovery on a real OpenCode session | **NOT CLAIMED** until the stub is replaced and re-tested live |
+| AutoPilot's `SessionRecovery` wired to the real fork | **VERIFIED — 2026-11-02 follow-up** — `SdkSessionForker` live against `opencode serve`: new session id, `forkMode: 'sdk'`, context `9137` preserved, cost 0 |
+| Seamless recovery on a real OpenCode session | **Context transfer verified end-to-end**; mid-flight interrupted-request handling remains **PARTIAL** (no blocked-request control) |

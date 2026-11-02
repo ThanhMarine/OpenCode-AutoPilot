@@ -5,6 +5,7 @@ import type { FallbackDecision, FallbackAction } from './policy.js';
 import type { FallbackPolicy } from './policy.js';
 import type { RecoveryCheckpoint } from './recovery.js';
 import type { SessionRecovery } from './recovery.js';
+import type { ForkMode } from './forker.js';
 import { freePolicy } from '../eligibility/free-policy.js';
 
 export interface FallbackContext {
@@ -25,6 +26,7 @@ export interface FallbackResult {
   action: FallbackAction;
   newModel?: NormalizedModel;
   newSessionId?: string;
+  forkMode?: ForkMode;
   checkpoint?: RecoveryCheckpoint;
   reason: string;
   error?: string;
@@ -64,10 +66,10 @@ export class FallbackEngine {
     this.candidates = [...models];
   }
 
-  handleFailure(
+  async handleFailure(
     failedState: AvailabilityState,
     retryCount: number
-  ): FallbackResult {
+  ): Promise<FallbackResult> {
     if (!this.context || !this.currentModel) {
       return { success: false, action: 'PAUSE', reason: 'No active context', error: 'Engine not initialized' };
     }
@@ -87,7 +89,7 @@ export class FallbackEngine {
       case 'COOLDOWN':
         return this.handleCooldown(decision, failedState);
       case 'FALLBACK':
-        return this.handleFallback(decision, failedState);
+        return await this.handleFallback(decision, failedState);
       case 'PAUSE':
         return this.handlePause(decision);
       default:
@@ -131,18 +133,25 @@ export class FallbackEngine {
     };
   }
 
-  private handleFallback(decision: FallbackDecision, failedState: AvailabilityState): FallbackResult {
+  private async handleFallback(decision: FallbackDecision, failedState: AvailabilityState): Promise<FallbackResult> {
     if (!decision.selectedModel) {
       return { success: false, action: 'PAUSE', reason: 'No alternative model selected' };
     }
 
     const checkpoint = this.recovery.createCheckpoint(this.context!, this.currentModel!, this.currentSessionId!);
 
-    const newSessionId = this.recovery.forkSession(
-      this.currentSessionId!,
-      decision.selectedModel,
-      this.context!
-    );
+    let fork;
+    try {
+      fork = await this.recovery.forkSession(this.currentSessionId!, decision.selectedModel, this.context!);
+    } catch (error) {
+      return {
+        success: false,
+        action: 'PAUSE',
+        checkpoint,
+        reason: `Session fork failed: ${(error as Error).message}`,
+        error: 'FORK_FAILED'
+      };
+    }
 
     this.monitor.setStatus({
       modelId: this.currentModel!.id,
@@ -153,16 +162,17 @@ export class FallbackEngine {
     });
 
     this.currentModel = decision.selectedModel;
-    this.currentSessionId = newSessionId;
+    this.currentSessionId = fork.sessionId;
     this.context!.fallbackAttempts++;
     this.context!.originalModel = decision.selectedModel;
-    this.context!.originalSessionId = newSessionId;
+    this.context!.originalSessionId = fork.sessionId;
 
     return {
       success: true,
       action: 'FALLBACK',
       newModel: decision.selectedModel,
-      newSessionId,
+      newSessionId: fork.sessionId,
+      forkMode: fork.mode,
       checkpoint,
       reason: decision.reason
     };

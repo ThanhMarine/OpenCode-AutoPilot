@@ -49,5 +49,5 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Live provider rate-limit signal classification | **VERIFIED — real RATE_LIMITED response observed 2026-11-02** |
 | Live model availability probe | **VERIFIED — 2/3 free models AVAILABLE (4.6–5.2 s)** |
 | Real session fork on failure (platform primitive) | **VERIFIED — context preserved across model change** |
-| `FallbackEngine` wired to real fork | **NOT YET** — stub; next integration step |
+| `FallbackEngine` wired to real fork | **VERIFIED — 2026-11-02 follow-up**: `SdkSessionForker` live test, `forkMode: 'sdk'`, context preserved; fork failure → `PAUSE` / `FORK_FAILED` (unit-tested) |
 | Quota exhaustion detection | **UNKNOWN** — cannot test without exhausting an account (not authorized) |

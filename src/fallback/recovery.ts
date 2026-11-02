@@ -1,4 +1,6 @@
 import type { NormalizedModel } from '../discovery/types.js';
+import type { ForkResult, SessionForker } from './forker.js';
+import { SimulatedSessionForker } from './forker.js';
 
 export interface RecoveryCheckpoint {
   timestamp: string;
@@ -28,9 +30,12 @@ const DEFAULT_CONFIG: SessionRecoveryConfig = {
 export class SessionRecovery {
   private config: SessionRecoveryConfig;
   private checkpoints: RecoveryCheckpoint[] = [];
+  private forker: SessionForker;
+  private lastFork: ForkResult | null = null;
 
-  constructor(config: Partial<SessionRecoveryConfig> = {}) {
+  constructor(config: Partial<SessionRecoveryConfig> = {}, forker: SessionForker = new SimulatedSessionForker()) {
     this.config = { ...DEFAULT_CONFIG, ...config };
+    this.forker = forker;
   }
 
   createCheckpoint(
@@ -70,10 +75,10 @@ export class SessionRecovery {
     return checkpoint;
   }
 
-  forkSession(
+  async forkSession(
     originalSessionId: string,
     newModel: NormalizedModel,
-    _context: {
+    context: {
       taskGoal: string;
       constraints: Record<string, unknown>;
       currentPlan: string[];
@@ -83,12 +88,33 @@ export class SessionRecovery {
       testStatus: 'passing' | 'failing' | 'unknown';
       fallbackAttempts: number;
     }
-  ): string {
-    const forkSessionId = `fork-${originalSessionId}-${Date.now()}`;
-    
-    console.log(`[SessionRecovery] Forking session ${originalSessionId} -> ${forkSessionId} with model ${newModel.id}`);
-    
-    return forkSessionId;
+  ): Promise<ForkResult> {
+    const result = await this.forker.fork({
+      sourceSessionId: originalSessionId,
+      targetModel: newModel
+    });
+
+    this.lastFork = result;
+
+    const latest = this.getLatestCheckpoint();
+    if (latest) {
+      latest.metadata = {
+        ...latest.metadata,
+        forkMode: result.mode,
+        forkedSessionId: result.sessionId,
+        fallbackGoal: context.taskGoal
+      };
+    }
+
+    return result;
+  }
+
+  getLastFork(): ForkResult | null {
+    return this.lastFork;
+  }
+
+  setForker(forker: SessionForker): void {
+    this.forker = forker;
   }
 
   getCheckpoints(): RecoveryCheckpoint[] {

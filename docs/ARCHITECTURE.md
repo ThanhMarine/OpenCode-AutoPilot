@@ -47,6 +47,6 @@
 
 ## 4. Unknowns (explicit)
 
-- Provider structured error payloads for rate-limit vs quota: **UNKNOWN** (Phase 0 could not verify without live calls).
-- Real `session.fork()` behavior with model change: **NOT VERIFIED** — requires live session test.
+- Provider structured error payloads for rate-limit vs quota: **UNKNOWN** (the CLI only exposes exit/stderr text; a real rate-limit was observed live).
+- Real `session.fork()` behavior with model change: **VERIFIED live 2026-11-02** — `SdkSessionForker` created a new session and preserved context at cost 0 (`AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7).
 - Ollama Cloud provider: configured-but-disabled; not implemented as adapter.

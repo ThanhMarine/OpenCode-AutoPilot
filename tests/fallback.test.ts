@@ -249,10 +249,12 @@ describe('SessionRecovery', () => {
     expect(recovery.getCheckpoints()).toHaveLength(0);
   });
 
-  it('forkSession returns new session ID', async () => {
-    const newSessionId = await recovery.forkSession('session-original', model, context);
-    
-    expect(newSessionId).toContain('fork-session-original');
+  it('forkSession returns the forker result', async () => {
+    const result = await recovery.forkSession('session-original', model, context);
+
+    expect(result.sessionId).toContain('sim-session-original');
+    expect(result.mode).toBe('simulated');
+    expect(recovery.getLastFork()).toEqual(result);
   });
 });
 
