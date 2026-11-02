@@ -201,6 +201,17 @@ Define and implement explicit states, for example:
 
 **Gate:** Fallback is not production-ready until the above integration tests pass.
 
+### 4.4 Plugin runtime wiring
+- [x] Verify plugin load locations and hook payloads against the installed runtime. → probe: `.opencode/plugin/*.js` auto-loads; input exposes `client, project, worktree, directory, experimental_workspace, serverUrl, $`; `event` hook receives events (VERIFIED)
+- [x] Use structural plugin/SDK types instead of depending on the older global `@opencode-ai/plugin` 1.15.0. → `src/plugin/types.ts` (VERIFIED)
+- [x] Classify `session.error` with structured signals first (`statusCode`, `responseHeaders`, `isRetryable`), text as fallback. → `src/availability/classification.ts` (VERIFIED unit)
+- [x] Default plugin behavior: classify → checkpoint → real SDK fork → persist → notify. No automatic replay of the failed request. → `src/plugin/orchestrator.ts` (VERIFIED live)
+- [x] Make auto-continue opt-in and refuse it when the failed assistant turn already contains tool parts. → `AUTOPILOT_AUTO_CONTINUE=true`, `hasToolParts` guard (VERIFIED unit)
+- [x] Fix policy so transient failures at max retries switch to a free alternative when one exists instead of unconditionally cooling down. → `src/fallback/policy.ts` (VERIFIED unit)
+- [x] Live end-to-end against `opencode serve`: synthetic 429 → real fork onto a discovered free model, checkpoint with the real task goal, toast + app log, both sessions deleted. → `AUDIT_2026-11-02_LIVE_VERIFICATION.md` §8 (VERIFIED)
+- [x] Confirm the **built** entry point loads from a `.opencode/plugin/*.js` wrapper and logs `AutoPilot plugin loaded`. (VERIFIED)
+- [ ] Capture a **real** provider `session.error` event (not synthetic) to confirm the live structured payload. → **UNKNOWN**; shape matches installed SDK types but no real event has been observed yet
+
 ---
 
 ## 5. Phase 1.2 — Existing Skills inventory and utilization audit
@@ -331,10 +342,10 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase | Scope | Status | Evidence / report |
 |---|---|---|---|
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
-| Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + simulated tests + live verification 2026-11-02 (incl. real SDK fork wiring)** | 177 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7 |
+| Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **PLANNED** | Pending |
 | Phase 3 | Skill Manager | **PLANNED** | Pending |
 
 ### Immediate next action
-Phases 0, 1 and 1.2 complete. Live verification (2026-11-02) confirmed: 443 models → 20 free in 2.3 s, real rate-limit classification, and the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0). Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**, quota-exhaustion detection and structured provider error payloads are **UNKNOWN**. Next: Phase 2/3.
+Phases 0, 1 and 1.2 complete. Live verification (2026-11-02) confirmed: 443 models → 20 free in 2.3 s, real rate-limit classification, the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0), and the built plugin entry performing a real fork + checkpoint + notification from a `session.error` event. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**. Next: Phase 2/3.

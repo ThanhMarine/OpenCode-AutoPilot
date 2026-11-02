@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) — **177 tests** plus live verification on 2026-11-02, including the real SDK session fork.  
+> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) **plus the live plugin entry point** - **206 tests** plus live verification on 2026-11-02, including the real SDK session fork, `opencode serve` orchestration, and plugin auto-load.  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -138,14 +138,33 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 | Phase | Objective | Current status |
 |---|---|---|
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
-| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 177 tests + live verification 2026-11-02 (incl. real `SdkSessionForker`)** |
+| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 206 tests + live verification 2026-11-02 (incl. real `SdkSessionForker` and plugin entry)** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
 | Phase 2 | Goal and task orchestration | Planned |
 | Phase 3 | Skill Manager | Planned |
 
 ### Immediate next action
 
-Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, and the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0) — see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`. Next: Phase 2/3.
+Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0), and the built plugin entry point reacting to a `session.error` event with a real fork, persisted checkpoint and user notification — see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`. Next: Phase 2/3.
+
+### Using the plugin
+
+Build the project, then load the built entry point from your own project:
+
+```js
+// .opencode/plugin/autopilot.js
+export { AutoPilotPlugin as default } from 'file:///H:/OpenCode-AutoPilot/dist/plugin/index.js';
+```
+
+Runtime behavior:
+
+- Listens for `session.error` events (rate limit, quota, auth, provider outage, model unavailable).
+- Discovers free-eligible candidates, forks the failed session with the real SDK, saves a checkpoint, and notifies you.
+- Does **not** replay the failed request by default, so tool side effects are never duplicated.
+- `AUTOPILOT_AUTO_CONTINUE=true` opts into continuation; it is refused when the failed assistant turn already ran tools.
+- `AUTOPILOT_DISABLED=true` disables the plugin.
+- Checkpoints are written to `<project>/.opencode-autopilot/checkpoints.json` (gitignored by this repo).
+- The user's `opencode.json(c)` is never modified.
 
 ## 8. Security and configuration rules
 

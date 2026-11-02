@@ -20,7 +20,7 @@ All notable changes to OpenCode AutoPilot are documented here.
 
 ### Known limitations
 - Quota-exhaustion detection — **UNKNOWN** (cannot exhaust an account; not authorized).
-- Structured provider error payloads — **UNKNOWN** (the CLI only exposes exit/stderr text).
+- Structured provider error payloads - classifier supports the installed SDK shape (`statusCode`, `responseHeaders`, `isRetryable`), but a **real** `session.error` event has not been captured; live verification used a synthetic 429. **UNKNOWN** end-to-end.
 - Mid-flight interrupted request / interrupted tool execution — **PARTIAL** (fork and context transfer verified; kill/interrupt scenarios not tested).
 - `HttpSessionForker` — unit-tested only; production uses `SdkSessionForker`.
 
@@ -40,3 +40,12 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `SessionRecovery.forkSession()` is now **async** and returns `ForkResult` (`sessionId`, `mode`); `FallbackEngine` exposes `forkMode` and pauses with `error: 'FORK_FAILED'` if the fork throws, leaving the current session/model unchanged.
 - **Verified live:** `opencode serve` + `createOpencodeClient` → real `client.session.fork()` returned a new session id (`forkMode: 'sdk'`), and the fallback model answered `9137` from the source session's context at **cost 0**. Both test sessions deleted.
 - `tests/forker.test.ts` (13 tests) → **177 total / 9 suites**. Evidence: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7.
+
+### Added - Plugin entry and runtime fallback wiring (authorized 2026-11-02)
+- `src/availability/classification.ts`: shared classifier for structured provider errors (`429/402/401/403/404/408/5xx`, `Retry-After`) with text fallback; user aborts and output-length errors are ignored so no fallback is attempted.
+- `AvailabilityVerifier` now reuses the shared classifier instead of its own duplicate text matching.
+- `src/plugin/types.ts`, `src/plugin/orchestrator.ts`, `src/plugin/index.ts`: plugin entry that reacts to `session.error`, classifies the failure, writes a checkpoint, performs the real SDK session fork onto a discovered free model, persists state, and notifies the user.
+- Default behavior does **not** replay the failed request; `AUTOPILOT_AUTO_CONTINUE=true` opts in and is refused when the failed assistant turn already contains tool parts.
+- **Policy fix:** transient failures at max retries now choose `FALLBACK` when a free alternative exists instead of unconditional `COOLDOWN`.
+- Tests: `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts` → **206 total / 12 suites**.
+- **Verified live:** `opencode serve` + synthetic 429 → `FALLBACK` with `forkMode: 'sdk'`, 20 discovered free candidates, checkpoint goal preserved, toast + app log captured, both sessions deleted. The built entry point also loads from `.opencode/plugin/autopilot.js` and logs `AutoPilot plugin loaded`. Evidence: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §8.
