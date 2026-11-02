@@ -1,5 +1,5 @@
-import { execSync } from 'node:child_process';
 import type { ModelMetadata, ProviderAdapter, FreeVerificationResult } from '../types.js';
+import { sharedCatalogCache } from './cli-catalog.js';
 
 const OPENROUTER_PROVIDER_PREFIX = 'openrouter/';
 const OPENROUTER_FREE_SUFFIX = ':free';
@@ -10,13 +10,11 @@ export class OpenRouterAdapter implements ProviderAdapter {
 
   discoverModels(): Promise<ModelMetadata[]> {
     return new Promise((resolve) => {
-      const output = execSync('opencode models', { encoding: 'utf-8', timeout: 30000 });
-      const lines = output.trim().split('\n');
+      const lines = sharedCatalogCache.getLines();
       const models: ModelMetadata[] = [];
       const discoveredAt = new Date().toISOString();
 
-      for (const line of lines) {
-        const trimmed = line.trim();
+      for (const trimmed of lines) {
         if (!trimmed.startsWith(OPENROUTER_PROVIDER_PREFIX)) continue;
 
         const providerModelId = trimmed.slice(OPENROUTER_PROVIDER_PREFIX.length);

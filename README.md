@@ -138,14 +138,14 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 | Phase | Objective | Current status |
 |---|---|---|
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
-| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete (code + simulated tests, 160 passing) — live-provider verification pending `AUTHORIZED_TEST`** |
+| Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — simulated tests + live verification 2026-11-02** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
 | Phase 2 | Goal and task orchestration | Planned |
 | Phase 3 | Skill Manager | Planned |
 
 ### Immediate next action
 
-Phases 0, 1 and 1.2 complete. Phase 1 live-provider verification is blocked pending explicit `AUTHORIZED_TEST=true` authorization. Phase 3 Skill Manager is unblocked (inventory gate reviewed).
+Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, and real session fork preserving context across a model change (see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`). Next: wire `SessionRecovery.forkSession` to the real SDK fork, then Phase 2/3.
 
 ## 8. Security and configuration rules
 

@@ -47,4 +47,6 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 | Checkpoint captures full task context | VERIFIED — simulated tests §4.3 #7 |
 | Checkpoint survives process restart | VERIFIED — reload test |
 | No duplicate work items after recovery | VERIFIED — simulated tests §4.3 #8 |
-| Seamless recovery on real OpenCode session | **NOT CLAIMED** — live `session.fork()` integration test outstanding |
+| `session.fork` creates a new session and preserves context across a model change | **VERIFIED — live, 2026-11-02** (`AUDIT_2026-11-02_LIVE_VERIFICATION.md`) |
+| AutoPilot's `SessionRecovery` wired to the real fork | **NOT YET** — simulated stub; remaining integration step |
+| Seamless recovery on a real OpenCode session | **NOT CLAIMED** until the stub is replaced and re-tested live |

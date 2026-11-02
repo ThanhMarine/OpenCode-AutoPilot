@@ -46,5 +46,8 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Bounded retries, no infinite loops | VERIFIED — simulated integration tests |
 | Paid model refusal in fallback | VERIFIED — simulated integration tests |
 | Context preserved in checkpoint | VERIFIED — simulated integration tests |
-| Live provider rate-limit/quota signal accuracy | **UNKNOWN** — needs `AUTHORIZED_TEST=true` |
-| Real session fork on failure | **NOT VERIFIED** — needs live OpenCode session |
+| Live provider rate-limit signal classification | **VERIFIED — real RATE_LIMITED response observed 2026-11-02** |
+| Live model availability probe | **VERIFIED — 2/3 free models AVAILABLE (4.6–5.2 s)** |
+| Real session fork on failure (platform primitive) | **VERIFIED — context preserved across model change** |
+| `FallbackEngine` wired to real fork | **NOT YET** — stub; next integration step |
+| Quota exhaustion detection | **UNKNOWN** — cannot test without exhausting an account (not authorized) |

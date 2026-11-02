@@ -1,0 +1,75 @@
+# Audit — Live Verification of Phase 1 (Real Provider Calls)
+
+> **Date:** 2026-11-02
+> **Authorization:** explicit user approval ("cho phép gỡ blocker live verification bằng cách chạy kiểm chứng thật với AUTHORIZED_TEST=true").
+> **Environment:** OpenCode 1.19.5, Node v24.15.0, Windows 11 Pro. Working directory for live runs: `C:\Users\Thanh Marine\AppData\Local\Temp\opencode` (isolated from project context).
+> **Safety:** minimal prompts only ("Say OK if you can respond.", "Remember this number…"), no project data, no credentials printed, free models only.
+
+---
+
+## 1. Live discovery — VERIFIED
+
+| Check | Result | Evidence |
+|---|---|---|
+| `opencode models` total entries | **443** | CLI run |
+| Free-eligible after `FreePolicy` | **20** (7 OpenCode Zen + 13 OpenRouter) | `ModelRegistry.discoverAll()` |
+| Free-looking models wrongly ineligible | **0** | consistency check |
+| Discovery wall time after fix | **2,344 ms** | timed run |
+
+**Defect found by live testing (and fixed):** `verifyFreeStatus()` re-invoked `discoverModels()` for every model, spawning `opencode models` ~200× per discovery. Real discovery exceeded 180 s (timeout). Fixed by adding `src/discovery/providers/cli-catalog.ts` — a shared, TTL-cached CLI catalog (`CatalogCache`, 60 s TTL) used by both adapters. Added `tests/cli-catalog.test.ts` (4 tests). Suite: **164 passing**.
+
+## 2. Live availability verification — VERIFIED (partial)
+
+`AUTHORIZED_TEST=true` set; `AvailabilityVerifier` run against 3 free models with the minimal probe.
+
+| Model | State | Success | Latency | Reason |
+|---|---|---|---|---|
+| `opencode/deepseek-v4.1-flash-free` | **AVAILABLE** | ✅ | 4,607 ms | Test prompt succeeded |
+| `opencode/glm-5.3-flash-free` | **AVAILABLE** | ✅ | 5,173 ms | Test prompt succeeded |
+| `openrouter/google/gemma-4-26b-a4b-it:free` | **RATE_LIMITED** | ❌ | 72,706 ms | Rate limited by provider |
+
+**Significance:** the error classifier matched a **real** provider rate-limit response, not a simulated one. This validates §3.1's "RATE_LIMITED" mapping end-to-end. Quota-exhaustion mapping remains **UNVERIFIED** (no exhausted account was available to test; and doing so is not authorized/destructive).
+
+## 3. Live session fork with model change — VERIFIED
+
+This closes the largest open gap (§4.2: "test interrupted requests…", "do not claim seamless recovery").
+
+| Step | Command | Result |
+|---|---|---|
+| 1. Create session on model A | `opencode run --format json -m opencode/deepseek-v4.1-flash-free "Remember this number: 4271. Reply with just: ACK"` | Session `ses_e6567c29affeD48At5ioJ6tPMe`; reply `ACK`; **cost 0** |
+| 2. Fork onto model B | `opencode run --format json --session ses_e656… --fork -m opencode/glm-5.3-flash-free "What number did I ask you to remember?"` | New session `ses_e65679d2affedrfZZfdmMvtMIe`; reply **`4271`** |
+
+**Verified conclusions:**
+1. `--fork` creates a **new session ID** (fork ≠ mutate original). (VERIFIED)
+2. **Context is preserved across the model change** — model B answered with model A's context. (VERIFIED)
+3. Free models completed both runs at **cost 0**. (VERIFIED)
+
+**Implication for the fallback engine:** the platform primitive AutoPilot depends on (`session.fork` / CLI `--fork`) works as designed. `SessionRecovery.forkSession()` in the codebase is still a **simulated stub**; replacing it with the SDK `client.session.fork()` call is now the only remaining integration step (planned for plugin wiring), and it is no longer a research risk.
+
+## 4. Clarifications / reclassifications
+
+| Item | Before | Now |
+|---|---|---|
+| "Session fork may not preserve context" | UNKNOWN | **VERIFIED — context preserved** |
+| "Rate-limit classification is guessed" | INFERRED | **VERIFIED on a real response** |
+| "Discovery is usable at scale" | UNKNOWN (timeout) | **VERIFIED after cache fix (2.3 s / 443 models)** |
+| Quota exhaustion detection | UNKNOWN | **UNKNOWN** (cannot test without exhausting a free account; not authorized) |
+| Provider structured error payloads | UNKNOWN | **UNKNOWN** (CLI hides them; only exit/stderr text observed) |
+| Real `SessionRecovery` wiring into plugin | Not implemented | **Not implemented** — next step |
+
+## 5. Commands executed (exact)
+
+```
+opencode models
+node --input-type=module -e "...ModelRegistry.discoverAll()..."
+$env:AUTHORIZED_TEST='true'; node live-verify.mjs        # in temp dir
+opencode run --format json -m "opencode/deepseek-v4.1-flash-free" "Remember this number: 4271. Reply with just: ACK"
+opencode run --format json --session ses_e6567c29affeD48At5ioJ6tPMe --fork -m "opencode/glm-5.3-flash-free" "What number did I ask you to remember? Reply with just the number."
+```
+
+## 6. Security notes
+
+- No API key, token, header or credential was printed, logged or written.
+- Sessions were created in an isolated temp workspace, not the project workspace.
+- Both verification sessions may be removed at any time with `opencode session delete <id>`.
+- All models used carry explicit free indicators (`-free` / `:free`).

@@ -29,3 +29,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `docs/SKILLS_INVENTORY.md`: inventory table, runtime classification, task-category mapping, recommended combinations, gaps.
 - `docs/SKILLS_DIRECTORY_MAP.md`: inspected locations, directory structure, discovery implications for the Phase 3 Skill Manager.
 - No skill was installed, updated, deleted, renamed or executed; no configuration was changed.
+
+### Changed — Live verification hardening (authorized 2026-11-02)
+- **Fix:** discovery re-ran `opencode models` once per model during free-status verification (~200 CLI spawns; >180 s). Added shared TTL-cached CLI catalog (`src/discovery/providers/cli-catalog.ts`); discovery now **2.3 s for 443 models**.
+- **Verified live:** 20 free-eligible models (7 Zen + 13 OpenRouter); real rate-limit classification; real session fork preserving context across a model change at cost 0.
+- New: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`; `tests/cli-catalog.test.ts` (4 tests) → 164 total.

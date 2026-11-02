@@ -1,5 +1,5 @@
-import { execSync } from 'node:child_process';
 import type { ModelMetadata, ProviderAdapter, FreeVerificationResult } from '../types.js';
+import { sharedCatalogCache } from './cli-catalog.js';
 
 const OPENCODE_FREE_MODELS = new Set([
   'beam-free',
@@ -19,13 +19,11 @@ export class OpenCodeZenAdapter implements ProviderAdapter {
 
   discoverModels(): Promise<ModelMetadata[]> {
     return new Promise((resolve) => {
-      const output = execSync('opencode models', { encoding: 'utf-8', timeout: 30000 });
-      const lines = output.trim().split('\n');
+      const lines = sharedCatalogCache.getLines();
       const models: ModelMetadata[] = [];
       const discoveredAt = new Date().toISOString();
 
-      for (const line of lines) {
-        const trimmed = line.trim();
+      for (const trimmed of lines) {
         if (!trimmed.startsWith(OPENCODE_PROVIDER_PREFIX)) continue;
 
         const providerModelId = trimmed.slice(OPENCODE_PROVIDER_PREFIX.length);

@@ -18,6 +18,17 @@ Catalog refresh: `ModelCatalog.ensureFresh(maxAgeMs=24h)` re-runs discovery when
 - `openrouter/*` — ~150 models (includes `:free` variants)
 - Total: 200+ models across 3 namespaces.
 
+### Live refresh — 2026-11-02 (authorized verification)
+
+| Metric | Value |
+|---|---|
+| Total models discovered | **443** |
+| Free-eligible (`FreePolicy`) | **20** (7 Zen + 13 OpenRouter) |
+| Free-looking but ineligible | **0** |
+| Discovery wall time | **2,344 ms** (after shared CLI-catalog cache fix) |
+
+Full evidence: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
+
 ## 3. Free-eligibility rules (enforced in code)
 
 | Provider | Eligible only if | Code |
