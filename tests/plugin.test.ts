@@ -1,0 +1,269 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PluginFallbackOrchestrator } from '../src/plugin/orchestrator.js';
+import type { OrchestratorConfig } from '../src/plugin/orchestrator.js';
+import type { PluginClientLike, PluginSessionMessage } from '../src/plugin/types.js';
+import { SessionRecovery } from '../src/fallback/recovery.js';
+import { SdkSessionForker } from '../src/fallback/forker.js';
+import { AvailabilityMonitor } from '../src/availability/monitor.js';
+import { FallbackPolicy } from '../src/fallback/policy.js';
+import { CheckpointStore } from '../src/state/checkpoint-store.js';
+import type { NormalizedModel } from '../src/discovery/types.js';
+
+let tempDir: string;
+
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'autopilot-plugin-'));
+});
+
+afterEach(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+function freeModel(id: string): NormalizedModel {
+  const provider = id.split('/')[0]!;
+  return {
+    id,
+    provider,
+    providerModelId: id.split('/')[1] ?? id,
+    displayName: id,
+    pricing: 'free',
+    freeStatus: {
+      modelId: id,
+      provider,
+      status: 'ELIGIBLE',
+      evidence: 'test free model',
+      verifiedAt: new Date().toISOString(),
+      method: 'catalog-suffix'
+    },
+    discoveredAt: new Date().toISOString(),
+    rawEvidence: {}
+  };
+}
+
+function messagesWith(options: {
+  assistantModel?: { providerID: string; modelID: string };
+  toolParts?: boolean;
+} = {}): PluginSessionMessage[] {
+  const model = options.assistantModel ?? { providerID: 'openrouter', modelID: 'alpha:free' };
+  const assistantParts: PluginSessionMessage['parts'] = [{ type: 'text', text: 'working' }];
+  if (options.toolParts) assistantParts.push({ type: 'tool' });
+
+  return [
+    { info: { role: 'user' }, parts: [{ type: 'text', text: 'Implement feature X' }] },
+    {
+      info: { role: 'assistant', model, providerID: model.providerID, modelID: model.modelID },
+      parts: assistantParts
+    }
+  ];
+}
+
+function rateLimitedEvent(sessionID = 'ses_src') {
+  return {
+    type: 'session.error',
+    properties: {
+      sessionID,
+      error: {
+        name: 'APIError',
+        data: { statusCode: 429, message: 'Too many requests', isRetryable: true }
+      }
+    }
+  };
+}
+
+interface Harness {
+  orchestrator: PluginFallbackOrchestrator;
+  client: PluginClientLike;
+  fork: ReturnType<typeof vi.fn>;
+  prompt: ReturnType<typeof vi.fn>;
+  showToast: ReturnType<typeof vi.fn>;
+  log: ReturnType<typeof vi.fn>;
+  store: CheckpointStore;
+  discover: ReturnType<typeof vi.fn>;
+}
+
+function makeHarness(options: {
+  messages?: PluginSessionMessage[];
+  candidates?: NormalizedModel[];
+  config?: Partial<OrchestratorConfig>;
+  forkResult?: { data?: { id?: string }; error?: unknown };
+} = {}): Harness {
+  const fork = vi.fn().mockResolvedValue(options.forkResult ?? { data: { id: 'ses_forked' } });
+  const messages = vi.fn().mockResolvedValue({ data: options.messages ?? messagesWith() });
+  const prompt = vi.fn().mockResolvedValue({ data: {} });
+  const showToast = vi.fn().mockResolvedValue({});
+  const log = vi.fn().mockResolvedValue({});
+
+  const client: PluginClientLike = {
+    session: { fork, messages, prompt },
+    tui: { showToast },
+    app: { log }
+  };
+
+  const store = new CheckpointStore({ filePath: join(tempDir, 'checkpoints.json') });
+  const monitor = new AvailabilityMonitor({ maxRetries: 3 });
+  const policy = new FallbackPolicy({ maxFallbackAttempts: 3, cooldownMs: 60_000 });
+  const recovery = new SessionRecovery({}, new SdkSessionForker(client));
+  const discover = vi.fn().mockResolvedValue(options.candidates ?? [freeModel('opencode/alt-free')]);
+
+  const orchestrator = new PluginFallbackOrchestrator({
+    client,
+    directory: tempDir,
+    discoverCandidates: discover,
+    store,
+    monitor,
+    policy,
+    recovery,
+    notify: showToast,
+    log,
+    config: options.config
+  });
+
+  return { orchestrator, client, fork, prompt, showToast, log, store, discover };
+}
+
+describe('PluginFallbackOrchestrator — fallback path', () => {
+  it('forks the failed session onto a free model and persists a checkpoint', async () => {
+    const harness = makeHarness();
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.newSessionId).toBe('ses_forked');
+    expect(outcome.newModelId).toBe('opencode/alt-free');
+    expect(outcome.forkMode).toBe('sdk');
+    expect(harness.fork).toHaveBeenCalledWith({ path: { id: 'ses_src' } });
+
+    const saved = harness.store.load();
+    expect(saved.ok).toBe(true);
+    expect(saved.data?.checkpoints[0]?.taskGoal).toBe('Implement feature X');
+    expect(saved.data?.checkpoints[0]?.metadata?.['forkMode']).toBe('sdk');
+    expect(saved.data?.checkpoints[0]?.metadata?.['forkedSessionId']).toBe('ses_forked');
+
+    expect(harness.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('ses_forked'),
+      'success',
+      'AutoPilot fallback'
+    );
+  });
+
+  it('does not re-issue the request by default', async () => {
+    const harness = makeHarness();
+
+    await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(harness.prompt).not.toHaveBeenCalled();
+  });
+
+  it('uses the model remembered from chat.params when messages lack it', async () => {
+    const harness = makeHarness({ messages: [{ info: { role: 'user' }, parts: [{ type: 'text', text: 'hi' }] }] });
+    harness.orchestrator.rememberModel('ses_src', {
+      providerID: 'opencode',
+      modelID: 'deepseek-v4.1-flash-free'
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PluginFallbackOrchestrator — safety guards', () => {
+  it('ignores user-aborted requests', async () => {
+    const harness = makeHarness();
+
+    const outcome = await harness.orchestrator.handleSessionError({
+      type: 'session.error',
+      properties: { sessionID: 'ses_src', error: { name: 'MessageAbortedError', data: { message: 'aborted' } } }
+    });
+
+    expect(outcome.action).toBe('IGNORED');
+    expect(harness.fork).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates repeated errors for the same session', async () => {
+    const harness = makeHarness();
+
+    const first = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+    const second = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(first.action).toBe('FALLBACK');
+    expect(second.action).toBe('IGNORED');
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses with a checkpoint when discovery yields no candidates', async () => {
+    const harness = makeHarness({ candidates: [] });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('COOLDOWN');
+    expect(harness.fork).not.toHaveBeenCalled();
+    const saved = harness.store.load();
+    expect(saved.ok).toBe(true);
+    expect(saved.data?.checkpoints).toHaveLength(1);
+    expect(harness.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('cooling down'),
+      'warning',
+      'AutoPilot'
+    );
+  });
+
+  it('pauses safely when the failed model cannot be determined', async () => {
+    const harness = makeHarness({
+      messages: [{ info: { role: 'user' }, parts: [{ type: 'text', text: 'hi' }] }]
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('PAUSE');
+    expect(harness.fork).not.toHaveBeenCalled();
+    expect(harness.showToast).toHaveBeenCalled();
+  });
+
+  it('survives a fork failure and reports the error', async () => {
+    const harness = makeHarness({ forkResult: { error: { message: 'server down' } } });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('PAUSE');
+    const saved = harness.store.load();
+    expect(saved.ok).toBe(true);
+    expect(saved.data?.checkpoints).toHaveLength(1);
+  });
+});
+
+describe('PluginFallbackOrchestrator — opt-in auto-continue', () => {
+  it('continues in the forked session when enabled and no tools ran', async () => {
+    const harness = makeHarness({ config: { autoContinue: true } });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.continued).toBe(true);
+    expect(harness.prompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: { id: 'ses_forked' },
+        body: expect.objectContaining({
+          model: { providerID: 'opencode', modelID: 'alt-free' }
+        })
+      })
+    );
+  });
+
+  it('refuses auto-continue when the failed turn already executed tools', async () => {
+    const harness = makeHarness({
+      messages: messagesWith({ toolParts: true }),
+      config: { autoContinue: true }
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.continued).toBe(false);
+    expect(harness.prompt).not.toHaveBeenCalled();
+  });
+});

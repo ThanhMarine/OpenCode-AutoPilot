@@ -1,0 +1,137 @@
+import { join } from 'node:path';
+import { ModelRegistry } from '../discovery/model-registry.js';
+import type { NormalizedModel } from '../discovery/types.js';
+import { freePolicy } from '../eligibility/free-policy.js';
+import { CapabilityRanker } from '../ranking/ranker.js';
+import { AvailabilityMonitor } from '../availability/monitor.js';
+import { FallbackPolicy } from '../fallback/policy.js';
+import { SessionRecovery } from '../fallback/recovery.js';
+import { SdkSessionForker } from '../fallback/forker.js';
+import { CheckpointStore } from '../state/checkpoint-store.js';
+import { PluginFallbackOrchestrator } from './orchestrator.js';
+import type {
+  PluginFactory,
+  PluginHooks,
+  PluginInputLike,
+  ToastVariant
+} from './types.js';
+
+export * from './types.js';
+export * from './orchestrator.js';
+
+function readBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value === 'true';
+  return fallback;
+}
+
+async function discoverFreeCandidates(): Promise<NormalizedModel[]> {
+  const registry = new ModelRegistry();
+  const models = await registry.discoverAll();
+  const free = models.filter(model => freePolicy.evaluate(model).status === 'ELIGIBLE');
+  return new CapabilityRanker({ category: 'coding' }).rank(free).map(entry => entry.model);
+}
+
+/**
+ * OpenCode plugin entry point.
+ *
+ * Load it from `.opencode/plugin/autopilot.js` (or a configured plugin path).
+ * It reacts to provider failures with the real SDK session fork, persists a
+ * checkpoint, and notifies the user. Automatic re-issue of the request is
+ * opt-in (`AUTOPILOT_AUTO_CONTINUE=true`) and is refused when the failed turn
+ * already executed tools, to avoid duplicate side effects.
+ */
+export const AutoPilotPlugin: PluginFactory = async (
+  input: PluginInputLike,
+  options: Record<string, unknown> = {}
+): Promise<PluginHooks> => {
+  const disabled =
+    readBoolean(options['disabled'], false) || process.env['AUTOPILOT_DISABLED'] === 'true';
+  if (disabled) {
+    return {};
+  }
+
+  const autoContinue = readBoolean(
+    options['autoContinue'],
+    process.env['AUTOPILOT_AUTO_CONTINUE'] === 'true'
+  );
+
+  const monitor = new AvailabilityMonitor({ maxRetries: 3 });
+  const policy = new FallbackPolicy({ maxFallbackAttempts: 3, cooldownMs: 60_000 });
+  const recovery = new SessionRecovery({}, new SdkSessionForker(input.client, input.directory));
+  const store = new CheckpointStore({
+    filePath: join(input.directory, '.opencode-autopilot', 'checkpoints.json')
+  });
+
+  const log = async (
+    level: 'debug' | 'info' | 'warn' | 'error',
+    message: string,
+    extra?: Record<string, unknown>
+  ): Promise<void> => {
+    try {
+      await input.client.app?.log?.({
+        body: {
+          service: 'opencode-autopilot',
+          level,
+          message,
+          ...(extra ? { extra } : {})
+        }
+      });
+    } catch {
+      // Logging must never break the host session.
+    }
+  };
+
+  const notify = async (
+    message: string,
+    variant: ToastVariant,
+    title = 'AutoPilot'
+  ): Promise<void> => {
+    try {
+      await input.client.tui?.showToast?.({
+        body: { title, message, variant, duration: 8000 }
+      });
+    } catch {
+      // Headless/server mode has no TUI; the app log still records the event.
+    }
+    await log(variant === 'error' ? 'error' : variant === 'warning' ? 'warn' : 'info', message);
+  };
+
+  const orchestrator = new PluginFallbackOrchestrator({
+    client: input.client,
+    directory: input.directory,
+    discoverCandidates: discoverFreeCandidates,
+    store,
+    monitor,
+    policy,
+    recovery,
+    notify,
+    log,
+    config: { autoContinue }
+  });
+
+  await log('info', 'AutoPilot plugin loaded', {
+    directory: input.directory,
+    autoContinue
+  });
+
+  return {
+    event: async ({ event }) => {
+      await orchestrator.handleSessionError(event);
+    },
+    'chat.params': hookInput => {
+      if (hookInput.model) {
+        orchestrator.rememberModel(hookInput.sessionID, hookInput.model, hookInput.agent);
+      }
+      return Promise.resolve();
+    },
+    'chat.message': hookInput => {
+      if (hookInput.model) {
+        orchestrator.rememberModel(hookInput.sessionID, hookInput.model, hookInput.agent);
+      }
+      return Promise.resolve();
+    }
+  };
+};
+
+export default AutoPilotPlugin;

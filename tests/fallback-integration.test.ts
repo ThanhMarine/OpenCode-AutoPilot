@@ -365,11 +365,13 @@ describe('§4.3 #6: unknown provider error', () => {
       50 // generous cap; bounded behavior must not need it
     );
 
-    // Bounded: 3 retries + one terminal decision, then a terminal action.
+    // Bounded: 3 retries, then either a terminal decision or a successful
+    // switch to the free alternative (which is the desired recovery path).
     expect(actions.length).toBeLessThanOrEqual(6);
-    expect(actions[actions.length - 1]).toMatch(/:(COOLDOWN|FALLBACK|PAUSE)$/);
-    // Never infinite: loop terminated on its own.
-    expect(['COOLDOWN', 'FALLBACK', 'PAUSE']).toContain(actions[actions.length - 1]!.split(':')[1]);
+    const terminal = actions[actions.length - 1]!;
+    expect(terminal.startsWith('SUCCESS:') || /:(COOLDOWN|FALLBACK|PAUSE)$/.test(terminal)).toBe(true);
+    // Never infinite: the loop terminated on its own with a bounded retry count.
+    expect(actions.filter(a => a.endsWith(':RETRY')).length).toBeLessThanOrEqual(6);
   });
 
   it('eventually pauses or falls back for persistent UNKNOWN errors', async () => {

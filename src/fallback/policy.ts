@@ -35,6 +35,10 @@ export class FallbackPolicy {
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
 
+  getMaxRetriesBeforeCooldown(): number {
+    return this.config.maxRetriesBeforeCooldown;
+  }
+
   decide(
     failedModel: NormalizedModel,
     failedState: AvailabilityState,
@@ -54,18 +58,16 @@ export class FallbackPolicy {
     }
 
     if (this.isTransientFailure(failedState) && retryCount >= this.config.maxRetriesBeforeCooldown) {
-      if (failedState === 'RATE_LIMITED') {
-        const alternatives = this.selectAlternatives(failedModel, eligibleModels, excludedModels);
-        if (alternatives.length > 0 && fallbackAttempts < this.config.maxFallbackAttempts) {
-          return {
-            action: 'FALLBACK',
-            reason: `Rate limited after ${retryCount} retries - switching to alternative`,
-            selectedModel: alternatives[0],
-            excludedModels
-          };
-        }
+      const alternatives = this.selectAlternatives(failedModel, eligibleModels, excludedModels);
+      if (alternatives.length > 0 && fallbackAttempts < this.config.maxFallbackAttempts) {
+        return {
+          action: 'FALLBACK',
+          reason: `Max retries reached for ${failedState} - switching to alternative`,
+          selectedModel: alternatives[0],
+          excludedModels
+        };
       }
-      
+
       return {
         action: 'COOLDOWN',
         reason: `Max retries reached for ${failedState}, entering cooldown`,
@@ -94,19 +96,6 @@ export class FallbackPolicy {
         return {
           action: 'FALLBACK',
           reason: `${failedState} - switching to alternative`,
-          selectedModel: alternatives[0],
-          excludedModels
-        };
-      }
-    }
-
-    if (failedState === 'RATE_LIMITED' && retryCount >= this.config.maxRetriesBeforeCooldown) {
-      const alternatives = this.selectAlternatives(failedModel, eligibleModels, excludedModels);
-      
-      if (alternatives.length > 0 && fallbackAttempts < this.config.maxFallbackAttempts) {
-        return {
-          action: 'FALLBACK',
-          reason: `Rate limited after ${retryCount} retries - switching to alternative`,
           selectedModel: alternatives[0],
           excludedModels
         };

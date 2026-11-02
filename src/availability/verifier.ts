@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import type { AvailabilityState } from './states.js';
 import { AvailabilityMonitor } from './monitor.js';
+import { classifyErrorSignals } from './classification.js';
 
 export interface VerifierConfig {
   testPrompt: string;
@@ -123,34 +124,12 @@ export class AvailabilityVerifier {
   }
 
   private classifyError(error: ExecSyncError): { state: AvailabilityState; reason: string } {
-    const message = error.message?.toLowerCase() ?? '';
-    const stderr = error.stderr?.toString?.().toLowerCase() ?? '';
-    const stdout = error.stdout?.toString?.().toLowerCase() ?? '';
-    const combined = `${message} ${stderr} ${stdout}`;
-
-    if (combined.includes('rate limit') || combined.includes('too many requests') || combined.includes('429')) {
-      return { state: 'RATE_LIMITED', reason: 'Rate limited by provider' };
-    }
-    if (combined.includes('quota') || combined.includes('exhausted') || combined.includes('insufficient credits') || combined.includes('billing')) {
-      return { state: 'QUOTA_EXHAUSTED', reason: 'Quota exhausted' };
-    }
-    if (combined.includes('unauthorized') || combined.includes('401') || combined.includes('invalid api key') || combined.includes('authentication')) {
-      return { state: 'AUTH_ERROR', reason: 'Authentication failed' };
-    }
-    if (combined.includes('model not found') || combined.includes('model unavailable') || combined.includes('model not available') || combined.includes('does not exist')) {
-      return { state: 'MODEL_UNAVAILABLE', reason: 'Model not available' };
-    }
-    if (combined.includes('provider') && (combined.includes('unavailable') || combined.includes('down') || combined.includes('offline') || combined.includes('503') || combined.includes('502'))) {
-      return { state: 'PROVIDER_UNAVAILABLE', reason: 'Provider unavailable' };
-    }
-    if (combined.includes('timeout') || combined.includes('timed out')) {
-      return { state: 'REQUEST_REJECTED', reason: 'Request timeout' };
-    }
-    if (combined.includes('rejected') || combined.includes('refused') || combined.includes('403') || combined.includes('forbidden')) {
-      return { state: 'REQUEST_REJECTED', reason: 'Request rejected' };
-    }
-
-    return { state: 'UNKNOWN', reason: `Unknown error: ${error.message?.slice(0, 200)}` };
+    const classified = classifyErrorSignals({
+      message: error.message,
+      stderr: error.stderr?.toString?.(),
+      stdout: error.stdout?.toString?.()
+    });
+    return { state: classified.state, reason: classified.reason };
   }
 
   verifyMultiple(models: Array<{ modelId: string; provider: string }>): VerificationResult[] {

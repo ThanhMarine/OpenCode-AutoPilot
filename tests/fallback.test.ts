@@ -94,6 +94,32 @@ describe('FallbackPolicy', () => {
     expect(decision.cooldownUntil).toBeDefined();
   });
 
+  it('returns FALLBACK for PROVIDER_UNAVAILABLE after max retries with alternatives', () => {
+    const failedModel = createNormalizedModel({ id: 'test/failed' });
+
+    const decision = policy.decide(failedModel, 'PROVIDER_UNAVAILABLE', eligibleModels, 3, 0);
+
+    expect(decision.action).toBe('FALLBACK');
+    expect(decision.selectedModel).toBeDefined();
+  });
+
+  it('returns FALLBACK for UNKNOWN after max retries with alternatives', () => {
+    const failedModel = createNormalizedModel({ id: 'test/failed' });
+
+    const decision = policy.decide(failedModel, 'UNKNOWN', eligibleModels, 3, 0);
+
+    expect(decision.action).toBe('FALLBACK');
+    expect(decision.selectedModel).toBeDefined();
+  });
+
+  it('returns COOLDOWN for PROVIDER_UNAVAILABLE after max retries with no alternatives', () => {
+    const failedModel = createNormalizedModel({ id: 'test/failed' });
+
+    const decision = policy.decide(failedModel, 'PROVIDER_UNAVAILABLE', [], 3, 0);
+
+    expect(decision.action).toBe('COOLDOWN');
+  });
+
   it('returns FALLBACK for QUOTA_EXHAUSTED with alternatives', () => {
     const failedModel = createNormalizedModel({ id: 'test/failed' });
     

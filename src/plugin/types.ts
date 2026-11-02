@@ -1,0 +1,130 @@
+/**
+ * Structural types for the OpenCode plugin runtime (1.19.5).
+ *
+ * Verified by loading a probe plugin from `.opencode/plugin/*.js`: the runtime
+ * passes { client, project, worktree, directory, experimental_workspace,
+ * serverUrl, $ } and calls `event` / `chat.params` hooks. Only the fields
+ * AutoPilot needs are typed here, so no dependency on @opencode-ai/plugin is
+ * required (the global install is an older 1.15.0).
+ */
+
+export interface PluginModelRef {
+  providerID: string;
+  modelID: string;
+}
+
+export interface PluginModel {
+  id: string;
+  providerID: string;
+  name?: string;
+}
+
+export interface PluginErrorData {
+  message?: string;
+  statusCode?: number;
+  isRetryable?: boolean;
+  responseHeaders?: Record<string, string>;
+  responseBody?: string;
+  providerID?: string;
+}
+
+export interface PluginError {
+  name?: string;
+  data?: PluginErrorData;
+}
+
+export interface PluginSessionMessage {
+  info: {
+    role?: 'user' | 'assistant';
+    model?: PluginModelRef;
+    providerID?: string;
+    modelID?: string;
+    error?: PluginError;
+  };
+  parts: Array<{ type: string; text?: string }>;
+}
+
+export interface PluginEvent {
+  type: string;
+  properties?: {
+    sessionID?: string;
+    error?: PluginError;
+    [key: string]: unknown;
+  };
+}
+
+export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
+
+export interface PluginClientLike {
+  session: {
+    fork(options: {
+      path: { id: string };
+      query?: { directory?: string };
+    }): Promise<{ data?: { id?: string }; error?: unknown }>;
+
+    messages(options: {
+      path: { id: string };
+      query?: { directory?: string };
+    }): Promise<{ data?: PluginSessionMessage[]; error?: unknown }>;
+
+    prompt(options: {
+      path: { id: string };
+      query?: { directory?: string };
+      body: {
+        model: PluginModelRef;
+        parts: Array<{ type: 'text'; text: string }>;
+        agent?: string;
+      };
+    }): Promise<{ data?: unknown; error?: unknown }>;
+  };
+
+  tui?: {
+    showToast?: (options: {
+      body: {
+        title?: string;
+        message: string;
+        variant: ToastVariant;
+        duration?: number;
+      };
+    }) => Promise<unknown>;
+  };
+
+  app?: {
+    log?: (options: {
+      body: {
+        service: string;
+        level: 'debug' | 'info' | 'warn' | 'error';
+        message: string;
+        extra?: Record<string, unknown>;
+      };
+    }) => Promise<unknown>;
+  };
+}
+
+export interface PluginInputLike {
+  client: PluginClientLike;
+  directory: string;
+  worktree?: string;
+  project?: unknown;
+  serverUrl?: URL;
+  $?: unknown;
+}
+
+export interface PluginHooks {
+  event?: (input: { event: PluginEvent }) => Promise<void>;
+  'chat.params'?: (input: {
+    sessionID: string;
+    agent?: string;
+    model?: PluginModel;
+  }) => Promise<void>;
+  'chat.message'?: (input: {
+    sessionID: string;
+    agent?: string;
+    model?: PluginModelRef;
+  }) => Promise<void>;
+}
+
+export type PluginFactory = (
+  input: PluginInputLike,
+  options?: Record<string, unknown>
+) => Promise<PluginHooks>;
