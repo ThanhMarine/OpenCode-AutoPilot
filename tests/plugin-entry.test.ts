@@ -84,13 +84,13 @@ describe('AutoPilotPlugin entry point', () => {
     const hooks = await AutoPilotPlugin(fakeInput(), {});
     const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
 
-    await hooks['chat.message']?.({
-      sessionID: 'ses_1',
-      output: {
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
         message: { id: 'msg_user_1', role: 'user' },
         parts: [{ type: 'text', text: 'fix the failing build' }]
       }
-    });
+    );
 
     const afterRequest = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
       goals: Array<{ tasks: Array<{ state: string; title: string; links: { messageId?: string } }> }>;
@@ -112,13 +112,13 @@ describe('AutoPilotPlugin entry point', () => {
     const hooks = await AutoPilotPlugin(fakeInput(), {});
     const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
 
-    await hooks['chat.message']?.({
-      sessionID: 'ses_1',
-      output: {
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
         message: { id: 'msg_assistant_1', role: 'assistant' },
         parts: [{ type: 'text', text: 'assistant reply' }]
       }
-    });
+    );
 
     const parsed = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
       goals: Array<{ tasks: unknown[] }>;

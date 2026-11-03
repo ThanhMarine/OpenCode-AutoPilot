@@ -150,16 +150,16 @@ export const AutoPilotPlugin: PluginFactory = async (
       }
       return Promise.resolve();
     },
-    'chat.message': hookInput => {
+    'chat.message': (hookInput, output) => {
       if (hookInput.model) {
         orchestrator.rememberModel(hookInput.sessionID, hookInput.model, hookInput.agent);
       }
-      const role = hookInput.output?.message?.role;
+      const role = output?.message?.role;
       if (role === undefined || role === 'user') {
         orchestrator.recordRequest(
           hookInput.sessionID,
-          textFromParts(hookInput.output?.parts),
-          hookInput.output?.message?.id
+          textFromParts(output?.parts),
+          output?.message?.id ?? hookInput.messageID
         );
       }
       return Promise.resolve();

@@ -110,6 +110,14 @@ export interface PluginInputLike {
   $?: unknown;
 }
 
+export interface PluginChatMessageInput {
+  sessionID: string;
+  agent?: string;
+  model?: PluginModelRef;
+  messageID?: string;
+  variant?: string;
+}
+
 export interface PluginChatMessage {
   id?: string;
   role?: string;
@@ -127,12 +135,10 @@ export interface PluginHooks {
     agent?: string;
     model?: PluginModel;
   }) => Promise<void>;
-  'chat.message'?: (input: {
-    sessionID: string;
-    agent?: string;
-    model?: PluginModelRef;
-    output?: PluginChatMessageOutput;
-  }) => Promise<void>;
+  'chat.message'?: (
+    input: PluginChatMessageInput,
+    output: PluginChatMessageOutput
+  ) => Promise<void>;
 }
 
 export type PluginFactory = (
