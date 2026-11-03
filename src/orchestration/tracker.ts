@@ -16,6 +16,8 @@ import type {
  */
 export interface GoalTrackerConfig {
   goalId?: string;
+  /** Base directory that owns `.opencode-autopilot/`. Defaults to the process cwd. */
+  directory?: string;
   objective?: string;
   scope?: { included: string[]; excluded: string[] };
   constraints?: Record<string, unknown>;
@@ -48,7 +50,8 @@ export interface GoalTracker {
 
 /** Create a goal tracker bound to a file-backed store. */
 export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
-  const filePath = join('.opencode-autopilot', config.goalId ?? 'goal_1', 'goals.json');
+  const baseDir = config.directory ?? process.cwd();
+  const filePath = join(baseDir, '.opencode-autopilot', config.goalId ?? 'goal_1', 'goals.json');
   const store = new GoalStore({ filePath });
 
   // Load existing goal or create a new one

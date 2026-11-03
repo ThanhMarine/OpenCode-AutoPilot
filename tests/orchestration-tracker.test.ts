@@ -1,0 +1,181 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createGoalTracker } from '../src/orchestration/tracker.js';
+
+let tempDir: string;
+
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'autopilot-tracker-'));
+});
+
+afterEach(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+function goalPath(goalId = 'goal_1'): string {
+  return join(tempDir, '.opencode-autopilot', goalId, 'goals.json');
+}
+
+describe('createGoalTracker', () => {
+  it('creates and persists a goal from the configured objective', () => {
+    const tracker = createGoalTracker({
+      directory: tempDir,
+      goalId: 'goal_1',
+      objective: 'Ship Phase 2',
+      scope: { included: ['src/orchestration'], excluded: [] },
+      constraints: { freeOnly: true },
+      acceptanceCriteria: [{ id: 'crit_1', description: 'Tests pass' }]
+    });
+
+    expect(tracker.currentGoal.objective).toBe('Ship Phase 2');
+    expect(tracker.currentGoal.acceptanceCriteria).toHaveLength(1);
+    expect(existsSync(goalPath())).toBe(true);
+
+    const reloaded = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(reloaded.currentGoal.objective).toBe('Ship Phase 2');
+    expect(reloaded.currentGoal.constraints).toEqual({ freeOnly: true });
+  });
+
+  it('falls back to a default goal when no objective is provided', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(tracker.currentGoal.id).toBe('goal_1');
+    expect(tracker.currentGoal.status).toBe('active');
+    expect(tracker.currentGoal.tasks).toEqual([]);
+  });
+});
+
+describe('recordTurn', () => {
+  it('creates a task linked to the session and records evidence', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({
+      sessionId: 'ses_1',
+      userText: 'Implement the tracker',
+      assistantText: 'Done implementing the tracker'
+    });
+
+    const goal = tracker.currentGoal;
+    expect(goal.tasks).toHaveLength(1);
+    const task = goal.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.links.sessionId).toBe('ses_1');
+    expect(task?.evidence).toHaveLength(1);
+    expect(task?.evidence[0]?.kind).toBe('note');
+    expect(task?.evidence[0]?.status).toBe('success');
+  });
+
+  it('reuses the existing task for the same session', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'first' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'second' });
+
+    expect(tracker.currentGoal.tasks).toHaveLength(1);
+    expect(tracker.currentGoal.tasks[0]?.evidence).toHaveLength(2);
+  });
+
+  it('flags tool usage on the task links', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'ran a tool', toolParts: true });
+    expect(tracker.currentGoal.tasks[0]?.links.toolParts).toBe(true);
+  });
+
+  it('does nothing once the goal is no longer active', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'one' });
+    const before = tracker.currentGoal.tasks.length;
+
+    tracker.currentGoal.status = 'cancelled';
+    tracker.recordTurn({ sessionId: 'ses_2', assistantText: 'two' });
+    expect(tracker.currentGoal.tasks).toHaveLength(before);
+  });
+});
+
+describe('recordFallback', () => {
+  it('creates a completed task that links source and forked sessions', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordFallback({
+      sourceSessionId: 'ses_source',
+      forkedSessionId: 'ses_fork',
+      forkedModelId: 'openrouter/model:free',
+      failure: 'RATE_LIMITED'
+    });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.links.sessionId).toBe('ses_source');
+    expect(task?.links.forkedSessionId).toBe('ses_fork');
+    expect(task?.links.forkedModelId).toBe('openrouter/model:free');
+    expect(task?.links.failure).toBe('RATE_LIMITED');
+  });
+
+  it('updates an existing task for the same source session without duplicating it', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordFallback({
+      sourceSessionId: 'ses_source',
+      forkedSessionId: 'ses_fork_1',
+      forkedModelId: 'model-a:free',
+      failure: 'RATE_LIMITED'
+    });
+    tracker.recordFallback({
+      sourceSessionId: 'ses_source',
+      forkedSessionId: 'ses_fork_2',
+      forkedModelId: 'model-b:free',
+      failure: 'OVERLOADED'
+    });
+
+    const tasks = tracker.currentGoal.tasks;
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]?.links.forkedSessionId).toBe('ses_fork_1');
+  });
+});
+
+describe('recordFailure', () => {
+  it('marks the session task as blocked with a reason', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'work' });
+    tracker.recordFailure({ sessionId: 'ses_1', reason: 'all free models cooling down', type: 'blocked' });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('blocked');
+    expect(task?.blockedReason).toBe('all free models cooling down');
+  });
+
+  it('marks the session task as failed with a reason', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'work' });
+    tracker.recordFailure({ sessionId: 'ses_1', reason: 'tool crashed', type: 'failed' });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('failed');
+    expect(task?.failureReason).toBe('tool crashed');
+  });
+
+  it('is a no-op when no task matches the session', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordFailure({ sessionId: 'ses_missing', reason: 'x', type: 'blocked' });
+    expect(tracker.currentGoal.tasks).toEqual([]);
+  });
+});
+
+describe('completeGoal', () => {
+  it('refuses to complete a goal that still has blockers', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordTurn({ sessionId: 'ses_1', assistantText: 'work' });
+    tracker.completeGoal();
+
+    expect(tracker.currentGoal.status).toBe('active');
+  });
+});
+
+describe('persistence', () => {
+  it('round-trips recorded turns through a fresh tracker instance', () => {
+    const first = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    first.recordTurn({ sessionId: 'ses_1', userText: 'do it', assistantText: 'did it' });
+
+    const second = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(second.currentGoal.tasks).toHaveLength(1);
+    expect(second.currentGoal.tasks[0]?.links.sessionId).toBe('ses_1');
+    expect(second.currentGoal.tasks[0]?.evidence).toHaveLength(1);
+  });
+});
