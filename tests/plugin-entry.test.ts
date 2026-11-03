@@ -1,6 +1,11 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { AutoPilotPlugin } from '../src/plugin/index.js';
 import type { PluginClientLike } from '../src/plugin/types.js';
+
+let tempDir: string;
 
 function fakeInput(): { client: PluginClientLike; directory: string } {
   const client: PluginClientLike = {
@@ -12,12 +17,18 @@ function fakeInput(): { client: PluginClientLike; directory: string } {
     tui: { showToast: vi.fn().mockResolvedValue({}) },
     app: { log: vi.fn().mockResolvedValue({}) }
   };
-  return { client, directory: 'H:/tmp/autopilot-plugin-entry' };
+  return { client, directory: tempDir };
 }
 
+beforeEach(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'autopilot-plugin-entry-'));
+});
+
 afterEach(() => {
+  rmSync(tempDir, { recursive: true, force: true });
   delete process.env['AUTOPILOT_DISABLED'];
   delete process.env['AUTOPILOT_AUTO_CONTINUE'];
+  delete process.env['AUTOPILOT_TRACK_GOALS'];
 });
 
 describe('AutoPilotPlugin entry point', () => {
@@ -55,5 +66,17 @@ describe('AutoPilotPlugin entry point', () => {
 
     // No exception and the hook resolved: the orchestrator accepted the model.
     expect(true).toBe(true);
+  });
+
+  it('creates a goal record when goal tracking is enabled', async () => {
+    await AutoPilotPlugin(fakeInput(), {});
+
+    expect(existsSync(join(tempDir, '.opencode-autopilot', 'default', 'goals.json'))).toBe(true);
+  });
+
+  it('does not create a goal record when goal tracking is disabled', async () => {
+    await AutoPilotPlugin(fakeInput(), { trackGoals: false });
+
+    expect(existsSync(join(tempDir, '.opencode-autopilot', 'default', 'goals.json'))).toBe(false);
   });
 });

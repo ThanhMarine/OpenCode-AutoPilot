@@ -10,6 +10,8 @@ import { SdkSessionForker } from '../src/fallback/forker.js';
 import { AvailabilityMonitor } from '../src/availability/monitor.js';
 import { FallbackPolicy } from '../src/fallback/policy.js';
 import { CheckpointStore } from '../src/state/checkpoint-store.js';
+import { createGoalTracker } from '../src/orchestration/tracker.js';
+import type { GoalTracker } from '../src/orchestration/tracker.js';
 import type { NormalizedModel } from '../src/discovery/types.js';
 
 let tempDir: string;
@@ -82,6 +84,7 @@ interface Harness {
   log: ReturnType<typeof vi.fn>;
   store: CheckpointStore;
   discover: ReturnType<typeof vi.fn>;
+  goalTracker?: GoalTracker;
 }
 
 function makeHarness(options: {
@@ -89,6 +92,7 @@ function makeHarness(options: {
   candidates?: NormalizedModel[];
   config?: Partial<OrchestratorConfig>;
   forkResult?: { data?: { id?: string }; error?: unknown };
+  goalTracker?: GoalTracker;
 } = {}): Harness {
   const fork = vi.fn().mockResolvedValue(options.forkResult ?? { data: { id: 'ses_forked' } });
   const messages = vi.fn().mockResolvedValue({ data: options.messages ?? messagesWith() });
@@ -118,10 +122,11 @@ function makeHarness(options: {
     recovery,
     notify: showToast,
     log,
+    ...(options.goalTracker ? { goalTracker: options.goalTracker } : {}),
     config: options.config
   });
 
-  return { orchestrator, client, fork, prompt, showToast, log, store, discover };
+  return { orchestrator, client, fork, prompt, showToast, log, store, discover, goalTracker: options.goalTracker };
 }
 
 describe('PluginFallbackOrchestrator — fallback path', () => {
@@ -265,5 +270,42 @@ describe('PluginFallbackOrchestrator — opt-in auto-continue', () => {
     expect(outcome.action).toBe('FALLBACK');
     expect(outcome.continued).toBe(false);
     expect(harness.prompt).not.toHaveBeenCalled();
+  });
+});
+
+describe('PluginFallbackOrchestrator — goal tracking', () => {
+  it('records a fallback against the tracked goal', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    const task = goalTracker.currentGoal.tasks[0];
+    expect(task?.links.sessionId).toBe('ses_src');
+    expect(task?.links.forkedSessionId).toBe('ses_forked');
+    expect(task?.links.forkedModelId).toBe('opencode/alt-free');
+  });
+
+  it('marks the tracked task blocked when no free alternative remains', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker, candidates: [] });
+    harness.orchestrator.recordTurn('ses_src', 'do the work', 'partial result');
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('COOLDOWN');
+    const task = goalTracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('blocked');
+    expect(task?.blockedReason).toContain('cooling down');
+  });
+
+  it('does not touch goal state when goal tracking is not configured', async () => {
+    const harness = makeHarness();
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(harness.goalTracker).toBeUndefined();
   });
 });

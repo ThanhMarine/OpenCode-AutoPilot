@@ -1,6 +1,7 @@
 # Goal and Task Orchestration (Phase 2)
 
-> **Status:** core model implemented 2026-11-02. Plugin/agent integration is **pending**.
+> **Status:** core model implemented 2026-11-02. Plugin wiring for fallback and
+> failure outcomes implemented 2026-11-03; live-turn/approval UX is pending.
 
 ## 1. Purpose
 
@@ -133,10 +134,25 @@ Next-action priority:
 - A goal is never marked complete by inference; only `completeGoal()` can do
   that, and only when the gate passes.
 
-## 9. Remaining work (honest)
+## 9. Plugin wiring
+
+The plugin entry point creates a `GoalTracker` under
+`<directory>/.opencode-autopilot/default/goals.json` and passes it to
+`PluginFallbackOrchestrator`:
+
+- `session.error` → fallback: records a completed task linking the source
+  session, forked session and forked model;
+- `session.error` → cooldown/pause: marks the matching session task `blocked`
+  with the preserved reason;
+- goal tracking can be disabled with `trackGoals: false` or
+  `AUTOPILOT_TRACK_GOALS=false`.
+
+Recording is synchronous, file-backed and cannot alter model selection.
+
+## 10. Remaining work (honest)
 
 - Expose goals/tasks through an OpenCode plugin tool or command.
-- Create/update goals from live session turns.
-- Persist progress automatically on each assistant turn and on fallback.
+- Create/update goals from live assistant turns (`chat.message` carries no text;
+  this needs an explicit message fetch).
 - Surface approvals and progress in the TUI.
 - Integration tests against a live plugin session.

@@ -59,3 +59,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `tests/orchestration.test.ts` (40 tests) → **246 total / 13 suites**.
 - `docs/ORCHESTRATION.md` documents the model, transitions, gate, approvals, report and store.
 - **Remaining:** plugin/agent integration (`Build_checklist.md` §6.2); Phase 3 remains out of scope until then.
+
+### Added - Phase 2 plugin wiring: goal tracking (2026-11-03)
+- `GoalTracker` bridge (`src/orchestration/tracker.ts`) records live session turns, fallbacks and failures into a file-backed goal.
+- `PluginFallbackOrchestrator` accepts an optional `goalTracker` and records fallback links and blocked/paused outcomes.
+- Plugin entry creates the tracker under `<project>/.opencode-autopilot/default/goals.json`; disable with `trackGoals: false` or `AUTOPILOT_TRACK_GOALS=false`.
+- `tests/orchestration-tracker.test.ts` (13 tests) and plugin goal-tracking coverage → **264 total / 14 suites**.

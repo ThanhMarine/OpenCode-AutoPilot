@@ -246,10 +246,10 @@ Define and implement explicit states, for example:
 - [x] Persist goals atomically and reject corrupt/unknown-version files. → `GoalStore` in `src/orchestration/store.ts`, secret scrubbing, capacity guard (VERIFIED)
 - [x] Tests: 40 cases across creation, transitions, links, evidence, approvals, completion gate, report and store. → `tests/orchestration.test.ts` (VERIFIED)
 
-### 6.2 Plugin/agent integration (pending)
+### 6.2 Plugin/agent integration (in progress)
 - [ ] Expose goal/task operations through an OpenCode plugin tool or command.
-- [ ] Create/update goals from live session turns.
-- [ ] Persist progress automatically on each assistant turn and on fallback.
+- [ ] Create/update goals from live assistant turns. → **PARTIAL**: `GoalTracker.recordTurn()` exists and is tested, but `chat.message` carries no text; needs an explicit message fetch.
+- [x] Persist progress automatically on each fallback and on blocked/paused outcomes. → plugin entry wires `GoalTracker`; `tests/plugin.test.ts` goal-tracking cases (VERIFIED)
 - [ ] Surface approvals and progress in the TUI.
 - [ ] Integration-test goal tracking against a live plugin session.
 
@@ -355,8 +355,8 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
-| Phase 2 | Goal and task orchestration | **IN PROGRESS — core model complete 2026-11-02; plugin/agent integration pending** | 40 tests; `src/orchestration/`, `tests/orchestration.test.ts`, `docs/ORCHESTRATION.md` |
+| Phase 2 | Goal and task orchestration | **IN PROGRESS — core model + fallback goal tracking complete 2026-11-03; turn/TUI integration pending** | 53 tests across orchestration + tracker; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin.test.ts`, `docs/ORCHESTRATION.md` |
 | Phase 3 | Skill Manager | **PLANNED — out of scope until Phase 2 integration is complete** | Pending |
 
 ### Immediate next action
-Phases 0, 1 and 1.2 are complete. Phase 2 core (goal/task model, completion gate, approvals, progress report, persistent store) is implemented and tested (**40 new tests; 246 total**). Remaining Phase 2 work: expose it through the plugin/agent, persist progress on live turns, and surface approvals/progress in the TUI (`Build_checklist.md` §6.2). Phase 3 stays out of scope until then. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
+Phases 0, 1 and 1.2 are complete. Phase 2 core (goal/task model, completion gate, approvals, progress report, persistent store) and fallback/failure goal tracking in the plugin are implemented and tested (**264 total**). Remaining Phase 2 work: turn capture from live assistant messages, a plugin tool/command for goals, and TUI progress/approval surfacing (`Build_checklist.md` §6.2). Phase 3 stays out of scope until then. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.

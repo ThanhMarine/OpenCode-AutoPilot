@@ -8,6 +8,7 @@ import { FallbackPolicy } from '../fallback/policy.js';
 import { SessionRecovery } from '../fallback/recovery.js';
 import { SdkSessionForker } from '../fallback/forker.js';
 import { CheckpointStore } from '../state/checkpoint-store.js';
+import { createGoalTracker } from '../orchestration/tracker.js';
 import { PluginFallbackOrchestrator } from './orchestrator.js';
 import type {
   PluginFactory,
@@ -56,6 +57,9 @@ export const AutoPilotPlugin: PluginFactory = async (
     process.env['AUTOPILOT_AUTO_CONTINUE'] === 'true'
   );
 
+  const trackGoals =
+    readBoolean(options['trackGoals'], true) && process.env['AUTOPILOT_TRACK_GOALS'] !== 'false';
+
   const monitor = new AvailabilityMonitor({ maxRetries: 3 });
   const policy = new FallbackPolicy({ maxFallbackAttempts: 3, cooldownMs: 60_000 });
   const recovery = new SessionRecovery({}, new SdkSessionForker(input.client, input.directory));
@@ -97,6 +101,10 @@ export const AutoPilotPlugin: PluginFactory = async (
     await log(variant === 'error' ? 'error' : variant === 'warning' ? 'warn' : 'info', message);
   };
 
+  const goalTracker = trackGoals
+    ? createGoalTracker({ directory: input.directory, goalId: 'default' })
+    : undefined;
+
   const orchestrator = new PluginFallbackOrchestrator({
     client: input.client,
     directory: input.directory,
@@ -107,12 +115,14 @@ export const AutoPilotPlugin: PluginFactory = async (
     recovery,
     notify,
     log,
+    ...(goalTracker ? { goalTracker } : {}),
     config: { autoContinue }
   });
 
   await log('info', 'AutoPilot plugin loaded', {
     directory: input.directory,
-    autoContinue
+    autoContinue,
+    trackGoals
   });
 
   return {
