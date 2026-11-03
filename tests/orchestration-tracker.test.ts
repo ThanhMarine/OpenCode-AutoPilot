@@ -130,6 +130,53 @@ describe('recordFallback', () => {
   });
 });
 
+describe('recordRequest and completeTurn', () => {
+  it('creates an in-progress task from a user message', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({
+      sessionId: 'ses_1',
+      text: 'Add the goal tracker',
+      messageId: 'msg_user_1'
+    });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('in_progress');
+    expect(task?.title).toBe('Add the goal tracker');
+    expect(task?.links.sessionId).toBe('ses_1');
+    expect(task?.links.messageId).toBe('msg_user_1');
+  });
+
+  it('ignores a repeated user message id', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'one', messageId: 'msg_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'one', messageId: 'msg_1' });
+
+    expect(tracker.currentGoal.tasks).toHaveLength(1);
+  });
+
+  it('completes an in-progress task on session idle and records evidence', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'work', messageId: 'msg_1' });
+    tracker.completeTurn({ sessionId: 'ses_1', assistantText: 'finished the work' });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.evidence).toHaveLength(1);
+    expect(task?.evidence[0]?.summary).toBe('finished the work');
+  });
+
+  it('does not complete blocked tasks on session idle', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'work', messageId: 'msg_1' });
+    tracker.recordFailure({ sessionId: 'ses_1', reason: 'no free model', type: 'blocked' });
+    tracker.completeTurn({ sessionId: 'ses_1', assistantText: 'should not apply' });
+
+    const task = tracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('blocked');
+    expect(task?.evidence).toHaveLength(0);
+  });
+});
+
 describe('recordFailure', () => {
   it('marks the session task as blocked with a reason', () => {
     const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });

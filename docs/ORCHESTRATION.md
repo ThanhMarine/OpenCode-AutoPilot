@@ -140,6 +140,9 @@ The plugin entry point creates a `GoalTracker` under
 `<directory>/.opencode-autopilot/default/goals.json` and passes it to
 `PluginFallbackOrchestrator`:
 
+- `chat.message` (user role) → records an `in_progress` task titled from the
+  message text and linked to the session/message id;
+- `session.idle` → completes matching `in_progress` tasks (never blocked tasks);
 - `session.error` → fallback: records a completed task linking the source
   session, forked session and forked model;
 - `session.error` → cooldown/pause: marks the matching session task `blocked`
@@ -152,7 +155,5 @@ Recording is synchronous, file-backed and cannot alter model selection.
 ## 10. Remaining work (honest)
 
 - Expose goals/tasks through an OpenCode plugin tool or command.
-- Create/update goals from live assistant turns (`chat.message` carries no text;
-  this needs an explicit message fetch).
 - Surface approvals and progress in the TUI.
 - Integration tests against a live plugin session.

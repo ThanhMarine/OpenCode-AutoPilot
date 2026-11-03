@@ -26,6 +26,16 @@ function readBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
+function textFromParts(parts?: Array<{ type: string; text?: string }>): string | undefined {
+  if (!parts) return undefined;
+  const text = parts
+    .filter(part => part.type === 'text' && typeof part.text === 'string')
+    .map(part => part.text)
+    .join(' ')
+    .trim();
+  return text.length > 0 ? text : undefined;
+}
+
 async function discoverFreeCandidates(): Promise<NormalizedModel[]> {
   const registry = new ModelRegistry();
   const models = await registry.discoverAll();
@@ -127,6 +137,11 @@ export const AutoPilotPlugin: PluginFactory = async (
 
   return {
     event: async ({ event }) => {
+      if (event.type === 'session.idle') {
+        const sessionID = event.properties?.sessionID;
+        if (sessionID) orchestrator.completeTurn(sessionID);
+        return;
+      }
       await orchestrator.handleSessionError(event);
     },
     'chat.params': hookInput => {
@@ -138,6 +153,14 @@ export const AutoPilotPlugin: PluginFactory = async (
     'chat.message': hookInput => {
       if (hookInput.model) {
         orchestrator.rememberModel(hookInput.sessionID, hookInput.model, hookInput.agent);
+      }
+      const role = hookInput.output?.message?.role;
+      if (role === undefined || role === 'user') {
+        orchestrator.recordRequest(
+          hookInput.sessionID,
+          textFromParts(hookInput.output?.parts),
+          hookInput.output?.message?.id
+        );
       }
       return Promise.resolve();
     }

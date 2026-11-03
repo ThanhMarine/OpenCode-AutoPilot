@@ -39,9 +39,23 @@ export interface FallbackContext {
   failure: string;
 }
 
+export interface RequestContext {
+  sessionId: string;
+  text?: string;
+  messageId?: string;
+}
+
+export interface TurnCompletionContext {
+  sessionId: string;
+  assistantText?: string;
+  evidence?: ExecutionEvidence;
+}
+
 export interface GoalTracker {
   store: GoalStore;
   currentGoal: GoalRecord;
+  recordRequest: (ctx: RequestContext) => void;
+  completeTurn: (ctx: TurnCompletionContext) => void;
   recordTurn: (ctx: TurnContext) => void;
   recordFallback: (ctx: FallbackContext) => void;
   recordFailure: (ctx: { sessionId: string; reason: string; type: 'blocked' | 'failed' }) => void;
@@ -86,6 +100,61 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
       new Date().toISOString()
     );
     store.save(currentGoal);
+  }
+
+  function recordRequest(ctx: RequestContext): void {
+    if (!currentGoal || currentGoal.status !== 'active') return;
+    const now = new Date().toISOString();
+
+    if (ctx.messageId && currentGoal.tasks.some((t: TaskRecord) => t.links.messageId === ctx.messageId)) {
+      return;
+    }
+
+    const title = ctx.text?.trim();
+    const links: TaskRecord['links'] = { sessionId: ctx.sessionId };
+    if (ctx.messageId) links.messageId = ctx.messageId;
+
+    currentGoal.tasks.push({
+      id: `task_${randomUUID()}`,
+      title: title && title.length > 0 ? title.slice(0, 120) : 'User request',
+      state: 'in_progress',
+      links,
+      evidence: [],
+      createdAt: now,
+      updatedAt: now
+    });
+
+    currentGoal.updatedAt = now;
+    store.save(currentGoal);
+  }
+
+  function completeTurn(ctx: TurnCompletionContext): void {
+    if (!currentGoal || currentGoal.status !== 'active') return;
+    const now = new Date().toISOString();
+    let changed = false;
+
+    for (const task of currentGoal.tasks) {
+      if (task.links.sessionId !== ctx.sessionId || task.state !== 'in_progress') continue;
+      task.state = 'completed';
+      task.updatedAt = now;
+      if (ctx.assistantText) {
+        task.evidence = [
+          ...task.evidence,
+          ctx.evidence ?? {
+            timestamp: now,
+            kind: 'note',
+            summary: ctx.assistantText.slice(0, 200),
+            status: 'success'
+          }
+        ];
+      }
+      changed = true;
+    }
+
+    if (changed) {
+      currentGoal.updatedAt = now;
+      store.save(currentGoal);
+    }
   }
 
   function recordTurn(ctx: TurnContext): void {
@@ -197,6 +266,8 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     get currentGoal() {
       return currentGoal;
     },
+    recordRequest,
+    completeTurn,
     recordTurn,
     recordFallback,
     recordFailure,

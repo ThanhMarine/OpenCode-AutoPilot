@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AutoPilotPlugin } from '../src/plugin/index.js';
@@ -78,5 +78,51 @@ describe('AutoPilotPlugin entry point', () => {
     await AutoPilotPlugin(fakeInput(), { trackGoals: false });
 
     expect(existsSync(join(tempDir, '.opencode-autopilot', 'default', 'goals.json'))).toBe(false);
+  });
+
+  it('records a user request and completes it when the session goes idle', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.({
+      sessionID: 'ses_1',
+      output: {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    });
+
+    const afterRequest = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ tasks: Array<{ state: string; title: string; links: { messageId?: string } }> }>;
+    };
+    const requestedTask = afterRequest.goals[0]?.tasks[0];
+    expect(requestedTask?.state).toBe('in_progress');
+    expect(requestedTask?.title).toBe('fix the failing build');
+    expect(requestedTask?.links.messageId).toBe('msg_user_1');
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    const afterIdle = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ tasks: Array<{ state: string }> }>;
+    };
+    expect(afterIdle.goals[0]?.tasks[0]?.state).toBe('completed');
+  });
+
+  it('does not record assistant-role chat messages as user requests', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.({
+      sessionID: 'ses_1',
+      output: {
+        message: { id: 'msg_assistant_1', role: 'assistant' },
+        parts: [{ type: 'text', text: 'assistant reply' }]
+      }
+    });
+
+    const parsed = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ tasks: unknown[] }>;
+    };
+    expect(parsed.goals[0]?.tasks).toEqual([]);
   });
 });

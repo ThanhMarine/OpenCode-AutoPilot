@@ -110,6 +110,16 @@ export interface PluginInputLike {
   $?: unknown;
 }
 
+export interface PluginChatMessage {
+  id?: string;
+  role?: string;
+}
+
+export interface PluginChatMessageOutput {
+  message?: PluginChatMessage;
+  parts?: Array<{ type: string; text?: string }>;
+}
+
 export interface PluginHooks {
   event?: (input: { event: PluginEvent }) => Promise<void>;
   'chat.params'?: (input: {
@@ -121,6 +131,7 @@ export interface PluginHooks {
     sessionID: string;
     agent?: string;
     model?: PluginModelRef;
+    output?: PluginChatMessageOutput;
   }) => Promise<void>;
 }
 

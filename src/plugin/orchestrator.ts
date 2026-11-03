@@ -418,6 +418,16 @@ export class PluginFallbackOrchestrator {
     return models;
   }
 
+  recordRequest(sessionId: string, text?: string, messageId?: string): void {
+    if (!this.goalTracker) return;
+    this.goalTracker.recordRequest({ sessionId, text, messageId });
+  }
+
+  completeTurn(sessionId: string, assistantText?: string): void {
+    if (!this.goalTracker) return;
+    this.goalTracker.completeTurn({ sessionId, assistantText });
+  }
+
   recordTurn(sessionId: string, userText?: string, assistantText?: string, toolParts?: boolean, evidence?: ExecutionEvidence): void {
     if (!this.goalTracker) return;
     const now = new Date().toISOString();

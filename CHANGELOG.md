@@ -65,3 +65,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `PluginFallbackOrchestrator` accepts an optional `goalTracker` and records fallback links and blocked/paused outcomes.
 - Plugin entry creates the tracker under `<project>/.opencode-autopilot/default/goals.json`; disable with `trackGoals: false` or `AUTOPILOT_TRACK_GOALS=false`.
 - `tests/orchestration-tracker.test.ts` (13 tests) and plugin goal-tracking coverage → **264 total / 14 suites**.
+
+### Added - Phase 2 turn tracking (2026-11-03)
+- `chat.message` (user role) records an `in_progress` task from the message text, linked by session and message id.
+- `session.idle` completes matching in-progress tasks, never blocked ones.
+- `GoalTracker.recordRequest()` / `completeTurn()` with dedupe by message id.
+- Tests: tracker 17, plugin entry 7 → **270 total / 14 suites**.

@@ -248,7 +248,7 @@ Define and implement explicit states, for example:
 
 ### 6.2 Plugin/agent integration (in progress)
 - [ ] Expose goal/task operations through an OpenCode plugin tool or command.
-- [ ] Create/update goals from live assistant turns. → **PARTIAL**: `GoalTracker.recordTurn()` exists and is tested, but `chat.message` carries no text; needs an explicit message fetch.
+- [x] Create/update goals from live session turns. → `chat.message` output text → `in_progress`; `session.idle` → completed; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Persist progress automatically on each fallback and on blocked/paused outcomes. → plugin entry wires `GoalTracker`; `tests/plugin.test.ts` goal-tracking cases (VERIFIED)
 - [ ] Surface approvals and progress in the TUI.
 - [ ] Integration-test goal tracking against a live plugin session.

@@ -69,6 +69,7 @@ export interface TaskLinks {
   forkedSessionId?: string;
   forkedModelId?: string;
   failure?: string;
+  messageId?: string;
 }
 
 export interface TaskRecord {
