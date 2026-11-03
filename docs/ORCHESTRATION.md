@@ -152,8 +152,14 @@ The plugin entry point creates a `GoalTracker` under
 
 Recording is synchronous, file-backed and cannot alter model selection.
 
+Turn tracking was verified against a real `opencode run` session on 2026-11-03:
+`chat.message` produced an `in_progress` task with the real prompt text, and
+`session.idle` completed it with real session/message ids linked. Evidence:
+`docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`.
+
 ## 10. Remaining work (honest)
 
 - Expose goals/tasks through an OpenCode plugin tool or command.
+- Record assistant evidence when a turn completes (`session.idle` carries only a
+  session id; the text needs a message fetch).
 - Surface approvals and progress in the TUI.
-- Integration tests against a live plugin session.

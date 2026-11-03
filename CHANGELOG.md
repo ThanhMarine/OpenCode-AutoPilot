@@ -71,3 +71,5 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `session.idle` completes matching in-progress tasks, never blocked ones.
 - `GoalTracker.recordRequest()` / `completeTurn()` with dedupe by message id.
 - Tests: tracker 17, plugin entry 7 → **270 total / 14 suites**.
+- **Verified live:** the built plugin ran inside a real `opencode run` session; `chat.message` created an `in_progress` task titled from the prompt and `session.idle` completed it with real session/message ids linked. Evidence: `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`.
+- **Defect found and fixed in the dev verifier:** `opencode run` never exits while stdin is a pipe; the script now spawns with `stdio: ['ignore', 'pipe', 'pipe']`.
