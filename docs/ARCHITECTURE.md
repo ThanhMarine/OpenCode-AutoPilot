@@ -1,13 +1,13 @@
 # Architecture — OpenCode AutoPilot
 
 > Evidence labels: VERIFIED / OBSERVED / INFERRED / UNKNOWN / BLOCKED per `Build_checklist.md` §0.3.
-> Last updated: 2026-11-01 (Phase 1 completion).
+> Last updated: 2026-11-02 (Phase 2 core).
 
 ## 1. Layered design
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  Orchestration (Phase 2: Goal/Task — not yet built)     │
+│  src/orchestration Goal/Task model (Phase 2 core)       │
 ├─────────────────────────────────────────────────────────┤
 │  src/fallback    FallbackEngine, FallbackPolicy,        │
 │                  SessionRecovery  (bounded state machine)│
@@ -44,6 +44,7 @@
 - **availability → fallback:** `AvailabilityMonitor` state excludes cooling-down/exhausted candidates.
 - **state ← fallback:** `SessionRecovery` produces `RecoveryCheckpoint`; `CheckpointStore` persists it (scrubbed).
 - **ranking:** used for initial selection ordering; not consulted mid-fallback (availability dominates).
+- **orchestration ↔ fallback:** `TaskLinks` reference session/model/checkpoint ids by value; orchestration does not import provider internals or select models.
 
 ## 4. Unknowns (explicit)
 

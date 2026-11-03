@@ -49,3 +49,13 @@ All notable changes to OpenCode AutoPilot are documented here.
 - **Policy fix:** transient failures at max retries now choose `FALLBACK` when a free alternative exists instead of unconditional `COOLDOWN`.
 - Tests: `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts` → **206 total / 12 suites**.
 - **Verified live:** `opencode serve` + synthetic 429 → `FALLBACK` with `forkMode: 'sdk'`, 20 discovered free candidates, checkpoint goal preserved, toast + app log captured, both sessions deleted. The built entry point also loads from `.opencode/plugin/autopilot.js` and logs `AutoPilot plugin loaded`. Evidence: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §8.
+
+### Added - Phase 2 core: goal and task orchestration (2026-11-02)
+- `src/orchestration/`: persistent `GoalRecord` (objective, scope, constraints, acceptance criteria), task records with `pending`/`in_progress`/`blocked`/`failed`/`completed`/`cancelled`, task links (model, Skills, session, Phase 1 checkpoint) and timestamped execution evidence.
+- **Completion gate:** `evaluateCompletion()` blocks completion while criteria are not passed, work is unfinished, or an approval is pending; `completeGoal()` refuses and returns the blockers.
+- **Approvals:** `requestApproval()` / `decideApproval()` / `applyScopeChange()`; all six high-impact kinds require explicit approval, and scope can only change through an approved `scope-change` request.
+- **Progress report:** `buildProgressReport()` returns per-state counts, completed/pending/blocked/failed work, acceptance totals, pending approvals and a deterministic next action.
+- **Persistence:** `GoalStore` writes `.opencode-autopilot/goals.json` atomically, rejects corrupt/unknown-version/invalid/duplicate data, scrubs secrets and refuses to exceed capacity.
+- `tests/orchestration.test.ts` (40 tests) → **246 total / 13 suites**.
+- `docs/ORCHESTRATION.md` documents the model, transitions, gate, approvals, report and store.
+- **Remaining:** plugin/agent integration (`Build_checklist.md` §6.2); Phase 3 remains out of scope until then.

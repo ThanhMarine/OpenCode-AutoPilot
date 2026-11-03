@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) **plus the live plugin entry point** - **206 tests** plus live verification on 2026-11-02, including the real SDK session fork, `opencode serve` orchestration, and plugin auto-load.  
+> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) **plus the live plugin entry point**, and Phase 2 core (goal/task model, completion gate, approvals, progress report) - **246 tests** plus live verification on 2026-11-02, including the real SDK session fork, `opencode serve` orchestration, and plugin auto-load.  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -140,12 +140,12 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
 | Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 206 tests + live verification 2026-11-02 (incl. real `SdkSessionForker` and plugin entry)** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
-| Phase 2 | Goal and task orchestration | Planned |
+| Phase 2 | Goal and task orchestration | **In progress — core model complete (40 tests); plugin/agent integration pending** |
 | Phase 3 | Skill Manager | Planned |
 
 ### Immediate next action
 
-Phases 0, 1 and 1.2 are complete. Live verification (authorized 2026-11-02) confirmed: 443 discovered models → 20 free-eligible in 2.3 s, real rate-limit classification, the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0), and the built plugin entry point reacting to a `session.error` event with a real fork, persisted checkpoint and user notification — see `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`. Next: Phase 2/3.
+Phases 0, 1 and 1.2 are complete. Phase 2 core is implemented: persistent goals, task states, acceptance criteria, execution evidence, high-impact approvals, a completion gate and a progress report with a next action (`docs/ORCHESTRATION.md`). Remaining Phase 2 work is plugin/agent integration: expose goal operations, track live turns, and surface approvals/progress in the TUI. Phase 3 remains out of scope until that integration is complete. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
 
 ### Using the plugin
 
@@ -193,6 +193,7 @@ H:\OpenCode-AutoPilot
     ├── MODEL_CATALOG.md
     ├── FALLBACK_POLICY.md
     ├── SESSION_RECOVERY.md
+    ├── ORCHESTRATION.md
     ├── SKILLS_INVENTORY.md
     └── SKILLS_DIRECTORY_MAP.md
 ```

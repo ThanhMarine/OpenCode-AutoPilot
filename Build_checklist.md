@@ -233,17 +233,27 @@ Define and implement explicit states, for example:
 
 ---
 
-## 6. Phase 2 — Goal and task orchestration (future)
+## 6. Phase 2 — Goal and task orchestration
 
-- [ ] Define a persistent Goal record with objective, scope, constraints and acceptance criteria.
-- [ ] Define task states and resumable checkpoints.
-- [ ] Link task, selected model, selected Skills, session and execution evidence.
-- [ ] Track completed, blocked, failed and pending work distinctly.
-- [ ] Require approval for scope changes and high-impact operations.
-- [ ] Provide a concise progress report and next-action recommendation.
-- [ ] Prevent the agent from marking a goal complete without passing its acceptance criteria.
+### 6.1 Core goal/task model
+- [x] Define a persistent Goal record with objective, scope, constraints and acceptance criteria. → `GoalRecord` in `src/orchestration/types.ts` (VERIFIED)
+- [x] Define task states and resumable checkpoints. → `pending`/`in_progress`/`blocked`/`failed`/`completed`/`cancelled` + `CheckpointRef` to Phase 1 checkpoints (VERIFIED)
+- [x] Link task, selected model, selected Skills, session and execution evidence. → `TaskLinks` + `ExecutionEvidence` (VERIFIED)
+- [x] Track completed, blocked, failed and pending work distinctly. → `buildProgressReport()` counts and work lists (VERIFIED)
+- [x] Require approval for scope changes and high-impact operations. → `requestApproval`/`decideApproval`/`applyScopeChange`; six `HighImpactKind`s (VERIFIED)
+- [x] Provide a concise progress report and next-action recommendation. → `buildProgressReport()` + deterministic `recommendNextAction()` (VERIFIED)
+- [x] Prevent the agent from marking a goal complete without passing its acceptance criteria. → `evaluateCompletion()` + `completeGoal()` refusal with blockers (VERIFIED)
+- [x] Persist goals atomically and reject corrupt/unknown-version files. → `GoalStore` in `src/orchestration/store.ts`, secret scrubbing, capacity guard (VERIFIED)
+- [x] Tests: 40 cases across creation, transitions, links, evidence, approvals, completion gate, report and store. → `tests/orchestration.test.ts` (VERIFIED)
 
-Do not implement this phase until Phase 1 fallback and recovery are stable.
+### 6.2 Plugin/agent integration (pending)
+- [ ] Expose goal/task operations through an OpenCode plugin tool or command.
+- [ ] Create/update goals from live session turns.
+- [ ] Persist progress automatically on each assistant turn and on fallback.
+- [ ] Surface approvals and progress in the TUI.
+- [ ] Integration-test goal tracking against a live plugin session.
+
+**Gate:** Phase 2 is not complete until the integration items above are implemented and tested. Phase 3 remains out of scope until then.
 
 ---
 
@@ -301,6 +311,7 @@ Do not implement this phase until Phase 1 fallback and recovery are stable.
 - [x] `docs/MODEL_CATALOG.md` — discovered models and free-eligibility evidence.
 - [x] `docs/FALLBACK_POLICY.md` — availability states, retry and fallback policy.
 - [x] `docs/SESSION_RECOVERY.md` — checkpoint and recovery behavior.
+- [x] `docs/ORCHESTRATION.md` — goal/task model, completion gate, approvals and progress report.
 - [x] `docs/SKILLS_INVENTORY.md` — discovered Skills.
 - [x] `docs/SKILLS_DIRECTORY_MAP.md` — Skills locations and discovery status.
 - [x] `CHANGELOG.md` — user-visible changes, once implementation begins.
@@ -344,8 +355,8 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
-| Phase 2 | Goal and task orchestration | **PLANNED** | Pending |
-| Phase 3 | Skill Manager | **PLANNED** | Pending |
+| Phase 2 | Goal and task orchestration | **IN PROGRESS — core model complete 2026-11-02; plugin/agent integration pending** | 40 tests; `src/orchestration/`, `tests/orchestration.test.ts`, `docs/ORCHESTRATION.md` |
+| Phase 3 | Skill Manager | **PLANNED — out of scope until Phase 2 integration is complete** | Pending |
 
 ### Immediate next action
-Phases 0, 1 and 1.2 complete. Live verification (2026-11-02) confirmed: 443 models → 20 free in 2.3 s, real rate-limit classification, the production `SdkSessionForker` preserving context across a model change (`forkMode: 'sdk'`, cost 0), and the built plugin entry performing a real fork + checkpoint + notification from a `session.error` event. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**. Next: Phase 2/3.
+Phases 0, 1 and 1.2 are complete. Phase 2 core (goal/task model, completion gate, approvals, progress report, persistent store) is implemented and tested (**40 new tests; 246 total**). Remaining Phase 2 work: expose it through the plugin/agent, persist progress on live turns, and surface approvals/progress in the TUI (`Build_checklist.md` §6.2). Phase 3 stays out of scope until then. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.

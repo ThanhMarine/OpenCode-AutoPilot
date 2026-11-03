@@ -4,6 +4,7 @@ import type { FallbackPolicy } from '../fallback/policy.js';
 import type { SessionRecovery } from '../fallback/recovery.js';
 import type { CheckpointStore } from '../state/checkpoint-store.js';
 import type { ForkMode } from '../fallback/forker.js';
+import type { GoalTracker } from '../orchestration/tracker.js';
 import type {
   PluginClientLike,
   PluginError,
@@ -12,9 +13,25 @@ import type {
   PluginSessionMessage,
   ToastVariant
 } from './types.js';
+import type { ExecutionEvidence } from '../orchestration/types.js';
 import { FallbackEngine } from '../fallback/engine.js';
 import { AvailabilityVerifier } from '../availability/verifier.js';
 import { classifyErrorSignals } from '../availability/classification.js';
+
+export interface FallbackContext {
+  sourceSessionId: string;
+  forkedSessionId: string;
+  forkedModelId: string;
+  failure: string;
+}
+
+export interface TurnContext {
+  sessionId: string;
+  userText?: string;
+  assistantText?: string;
+  toolParts?: boolean;
+  evidence?: ExecutionEvidence;
+}
 
 export interface OrchestratorConfig {
   /** When false (default), AutoPilot only forks + persists a checkpoint. */
@@ -43,6 +60,7 @@ export interface OrchestratorDeps {
   recovery: SessionRecovery;
   notify: (message: string, variant: ToastVariant, title?: string) => Promise<void>;
   log: (level: 'debug' | 'info' | 'warn' | 'error', message: string, extra?: Record<string, unknown>) => Promise<void>;
+  goalTracker?: GoalTracker;
   now?: () => number;
   config?: Partial<OrchestratorConfig>;
 }
@@ -80,11 +98,13 @@ export class PluginFallbackOrchestrator {
   private readonly lastHandledAt = new Map<string, number>();
   private readonly inFlight = new Set<string>();
   private candidateCache: { models: NormalizedModel[]; fetchedAt: number } | null = null;
+  private goalTracker?: GoalTracker;
 
   constructor(deps: OrchestratorDeps) {
     this.deps = deps;
     this.config = { ...DEFAULT_CONFIG, ...deps.config };
     this.now = deps.now ?? (() => Date.now());
+    this.goalTracker = deps.goalTracker;
   }
 
   rememberModel(sessionID: string, model: { id?: string; providerID: string; modelID?: string }, agent?: string): void {
@@ -182,6 +202,7 @@ export class PluginFallbackOrchestrator {
           'success',
           'AutoPilot fallback'
         );
+        this.recordFallback(sessionID, result.newSessionId, result.newModel.id, classified.state);
         return {
           action: 'FALLBACK',
           reason: result.reason,
@@ -199,12 +220,14 @@ export class PluginFallbackOrchestrator {
         const reason = `All free alternatives are cooling down; task paused. ${result.reason}`;
         await this.deps.log('warn', reason);
         await this.deps.notify(reason, 'warning', 'AutoPilot');
+        this.recordFailure(sessionID, reason, 'blocked');
         return { action: 'COOLDOWN', reason };
       }
 
       const reason = result.reason || 'No recoverable free model remains';
       await this.deps.log('warn', `Fallback paused: ${reason}`);
       await this.deps.notify(`Task paused and state preserved: ${reason}`, 'warning', 'AutoPilot paused');
+      this.recordFailure(sessionID, reason, 'blocked');
       return { action: 'PAUSE', reason };
     } catch (error) {
       const message = (error as Error).message;
@@ -393,5 +416,28 @@ export class PluginFallbackOrchestrator {
     const models = await this.deps.discoverCandidates();
     this.candidateCache = { models, fetchedAt: this.now() };
     return models;
+  }
+
+  recordTurn(sessionId: string, userText?: string, assistantText?: string, toolParts?: boolean, evidence?: ExecutionEvidence): void {
+    if (!this.goalTracker) return;
+    const now = new Date().toISOString();
+    const turnEvidence = evidence ? evidence : { timestamp: now, kind: 'note' as const, summary: assistantText ? assistantText.slice(0, 200) : 'Assistant response', status: 'success' as const };
+    this.goalTracker.recordTurn({ sessionId, userText, assistantText, toolParts, evidence: turnEvidence });
+  }
+
+  recordFallback(sourceSessionId: string, forkedSessionId: string, modelId: string, failure: string): void {
+    if (!this.goalTracker) return;
+    const fallbackContext: FallbackContext = {
+      sourceSessionId,
+      forkedSessionId,
+      forkedModelId: modelId,
+      failure
+    };
+    this.goalTracker.recordFallback(fallbackContext);
+  }
+
+  recordFailure(sessionId: string, reason: string, type: 'blocked' | 'failed'): void {
+    if (!this.goalTracker) return;
+    this.goalTracker.recordFailure({ sessionId, reason, type });
   }
 }
