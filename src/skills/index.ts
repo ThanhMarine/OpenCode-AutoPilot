@@ -6,3 +6,4 @@ export * from './discovery.js';
 export * from './matcher.js';
 export * from './compatibility.js';
 export * from './activation.js';
+export * from './usage.js';

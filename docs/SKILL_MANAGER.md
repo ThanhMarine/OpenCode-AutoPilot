@@ -3,8 +3,9 @@
 > Status: **in progress**. Registry + metadata validation landed 2026-11-06;
 > read-only disk discovery/refresh landed 2026-11-06; intent matching landed
 > 2026-11-06; dependency/model compatibility checks landed 2026-11-06;
-> recommendation/activation separation and the approval gate landed 2026-11-06.
-> Usage tracking and rollback are still pending; disable is implemented.
+> recommendation/activation separation and the approval gate landed 2026-11-06;
+> activation/usage/outcome/failure tracking landed 2026-11-06.
+> Rollback is still pending; disable is implemented.
 
 ## 1. Principles
 
@@ -30,6 +31,7 @@ src/skills/
 ├── matcher.ts    intent-to-skill recommendation (no activation)
 ├── compatibility.ts  dependency/model/tool checks
 ├── activation.ts recommendation/activation split + approval gate
+├── usage.ts      activation/usage/outcome/failure history
 └── index.ts      public exports
 ```
 
@@ -191,10 +193,32 @@ high-impact actions without an explicit `approved` decision are never allowed.
 The manager stores state in memory only; it does not install, download, execute
 or modify skills, and no network access occurs.
 
-## 11. Remaining work
+## 11. Usage tracking
 
-- Activation/outcome/failure usage tracking.
+`SkillUsageTracker` records history without changing skill or activation state:
+
+- `recordActivation({ skillId, activationId?, taskId?, sessionId?, note? })`;
+- `recordUsage({ ...base, durationMs? })`;
+- `recordOutcome({ ...base, outcome: 'success' | 'partial' | 'failure' })`;
+- `recordFailure({ ...base, errorCode })` records an outcome-bearing failure.
+
+Events keep their insertion order and are returned as copies. `summary(skillId)`
+aggregates activations, usages, outcome counts, success rate (`null` when no
+outcome exists), duration totals/average and the latest outcome/error code;
+`summaries()` lists only skills with events, sorted by id.
+`rankByReliability(limit?)` orders skills that actually have outcomes by success
+rate, then sample size, then id — skills without outcomes are excluded rather
+than assumed reliable.
+
+Free-form notes are capped at 500 chars and credential-shaped fragments
+(`sk-…`, `Bearer …`, `token: …`, `api_key=…`) are redacted before storage.
+The tracker is in-memory only and never installs, executes or contacts a
+provider.
+
+## 12. Remaining work
+
 - Rollback (disable exists; restoring a previous version does not).
 - Untrusted-instruction scanning of SKILL.md bodies (metadata validation exists;
   content scanning does not).
 - Freshness: no watcher or cache yet; discovery runs on demand.
+- Persistence for usage history (currently in-memory, per process).

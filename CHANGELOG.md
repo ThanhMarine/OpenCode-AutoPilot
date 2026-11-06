@@ -123,3 +123,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `install`, `update`, `permission-expansion` and `external-execution` always require an explicit approval decision; `evaluateSkillActivation()` is the pure fail-closed gate and incompatible/unavailable skills are refused before a record is created.
 - Activation is in-memory only and never installs, downloads, executes or modifies a skill; `disable()` handles active records (rollback still pending).
 - Tests: 19 in `tests/skills-activation.test.ts` → **389 total / 19 suites**. `Build_checklist.md` §7 items 5 and 6 marked verified; item 9 stays PARTIAL (body scanning).
+
+### Added - Phase 3 skill usage tracking (2026-11-06)
+- `SkillUsageTracker` in `src/skills/usage.ts` records activation, usage (optional duration), outcome (`success`/`partial`/`failure`) and failure (with error code) events linked by skill/activation/task/session ids.
+- Per-skill summaries expose outcome counts, success rate (`null` without outcomes), duration totals/average, latest outcome and last error; `rankByReliability()` excludes skills without evidence instead of assuming reliability.
+- Free-form notes are capped at 500 chars and credential-shaped fragments are redacted before storage; the tracker is in-memory only and never installs or executes anything.
+- Tests: 30 in `tests/skills-usage.test.ts` → **419 total / 20 suites**. `Build_checklist.md` §7 item 7 marked verified.
