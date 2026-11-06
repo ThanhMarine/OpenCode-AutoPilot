@@ -250,16 +250,15 @@ export class PluginFallbackOrchestrator {
     isRetryable?: boolean;
   } {
     if (!error) return {};
-    const data = error.data ?? {};
     return {
       name: error.name,
-      code: data.code,
-      statusCode: data.statusCode,
-      status: data.status,
-      message: data.message,
-      responseBody: data.responseBody,
-      responseHeaders: data.responseHeaders,
-      isRetryable: data.isRetryable
+      code: error.data?.code,
+      statusCode: error.data?.statusCode,
+      status: error.data?.status,
+      message: error.data?.message,
+      responseBody: error.data?.responseBody,
+      responseHeaders: error.data?.responseHeaders,
+      isRetryable: error.data?.isRetryable
     };
   }
 

@@ -74,6 +74,36 @@ export function classifyErrorSignals(input: ErrorSignals): ClassifiedError {
   const text = textSignals(input);
   const status = input.statusCode ?? input.status;
 
+  // Provider error codes are often more specific than HTTP status codes.
+  const code = (input.code ?? '').toUpperCase();
+  if (code) {
+    if (/(QUOTA|EXHAUSTED|INSUFFICIENT|BILLING|CREDIT)/.test(code)) {
+      return { state: 'QUOTA_EXHAUSTED', reason: `Quota exhausted (code: ${input.code})` };
+    }
+    if (/(RATE|TOO MANY|429)/.test(code)) {
+      return {
+        state: 'RATE_LIMITED',
+        reason: `Rate limited by provider (code: ${input.code})`,
+        retryAfterMs: readRetryAfterMs(input.responseHeaders)
+      };
+    }
+    if (/(AUTH|UNAUTHORIZED|INVALID API KEY|401)/.test(code)) {
+      return { state: 'AUTH_ERROR', reason: `Authentication failed (code: ${input.code})` };
+    }
+    if (/(MODEL NOT FOUND|MODEL UNAVAILABLE|MODEL NOT AVAILABLE|DOES NOT EXIST|404)/.test(code)) {
+      return { state: 'MODEL_UNAVAILABLE', reason: `Model not available (code: ${input.code})` };
+    }
+    if (/(PROVIDER.*(UNAVAILABLE|DOWN|OFFLINE)|503|502)/.test(code)) {
+      return { state: 'PROVIDER_UNAVAILABLE', reason: `Provider unavailable (code: ${input.code})` };
+    }
+    if (/(TIMEOUT|TIMED OUT|408)/.test(code)) {
+      return { state: 'REQUEST_REJECTED', reason: `Request timeout (code: ${input.code})` };
+    }
+    if (/(REJECTED|REFUSED|403|FORBIDDEN)/.test(code)) {
+      return { state: 'REQUEST_REJECTED', reason: `Request rejected (code: ${input.code})` };
+    }
+  }
+
   if (status === 429) {
     return {
       state: 'RATE_LIMITED',
@@ -123,6 +153,12 @@ export function classifyErrorSignals(input: ErrorSignals): ClassifiedError {
   }
   if (/(rejected|refused|403|forbidden)/.test(text)) {
     return { state: 'REQUEST_REJECTED', reason: 'Request rejected' };
+  }
+
+  // A retryable flag without a more specific match usually means transient
+  // provider failure.
+  if (input.isRetryable === true) {
+    return { state: 'PROVIDER_UNAVAILABLE', reason: 'Retryable provider failure' };
   }
 
   const detail = input.message?.slice(0, 200) ?? 'no details';

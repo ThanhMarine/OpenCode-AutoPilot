@@ -92,3 +92,57 @@ describe('classifyErrorSignals — text fallback', () => {
     expect(result.state).toBe('UNKNOWN');
   });
 });
+
+describe('classifyErrorSignals — provider error code variants', () => {
+  it('maps QUOTA_EXHAUSTED code to QUOTA_EXHAUSTED state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'QUOTA_EXHAUSTED', message: 'Quota exceeded' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('maps INSUFFICIENT_QUOTA code to QUOTA_EXHAUSTED state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'insufficient_quota', message: 'Insufficient quota remaining' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('maps RATE_LIMITED code to RATE_LIMITED state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'RATE_LIMITED', message: 'Too many requests' });
+    expect(result.state).toBe('RATE_LIMITED');
+  });
+
+  it('maps AUTH_FAILED code to AUTH_ERROR state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'auth_failed', message: 'Authentication failed' });
+    expect(result.state).toBe('AUTH_ERROR');
+  });
+
+  it('maps MODEL_NOT_FOUND code to MODEL_UNAVAILABLE state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'MODEL_NOT_FOUND', message: 'Model not found' });
+    expect(result.state).toBe('MODEL_UNAVAILABLE');
+  });
+
+  it('maps PROVIDER_UNAVAILABLE code to PROVIDER_UNAVAILABLE state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'provider_unavailable', message: 'Provider is down' });
+    expect(result.state).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  it('maps REQUEST_TIMEOUT code to REQUEST_REJECTED state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'request_timeout', message: 'Request timed out' });
+    expect(result.state).toBe('REQUEST_REJECTED');
+  });
+
+  it('maps FORBIDDEN code to REQUEST_REJECTED state', () => {
+    const result = classifyErrorSignals({ name: 'APIError', code: 'forbidden', message: 'Access forbidden' });
+    expect(result.state).toBe('REQUEST_REJECTED');
+  });
+
+  it('treats isRetryable=true as PROVIDER_UNAVAILABLE when no specific match', () => {
+    const result = classifyErrorSignals({ name: 'APIError', message: 'Something went wrong', isRetryable: true });
+    expect(result.state).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  it('code matches are checked before status code matches', () => {
+    // status 402 would normally map to QUOTA_EXHAUSTED, but a RATE_LIMITED code
+    // should take precedence because it is more specific.
+    const result = classifyErrorSignals({ name: 'APIError', statusCode: 402, code: 'RATE_LIMITED', message: 'Rate limited' });
+    expect(result.state).toBe('RATE_LIMITED');
+  });
+});
