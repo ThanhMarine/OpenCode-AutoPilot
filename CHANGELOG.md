@@ -94,3 +94,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `GoalTracker.completeTurn()` accepts `toolParts`; `PluginFallbackOrchestrator.completeTurnFromSession()` performs the best-effort fetch (skipped when no task is in progress; a failed fetch still completes the turn).
 - Tests: tracker 26 (+1), plugin 23 (+2), plugin entry 17 (+2) → **299 total / 14 suites**. Live-verified with a real `opencode run`: evidence summary was the assistant reply and a tool-using probe linked `toolParts: true` (`docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`).
 - Phase 2 (§6.2) is complete; Phase 3 remains not started.
+
+### Added - Phase 3 skill registry (2026-11-06)
+- New `src/skills/` module: `SkillMetadata` types, strict metadata validation, the verified 25-skill inventory from the Phase 1.2 audit, and a deterministic `SkillRegistry`.
+- `register()` rejects duplicate ids and malformed records; `replaceAll()` is atomic (a refresh with any invalid or duplicate record keeps the previous snapshot); `list()` filters by category, source and search text.
+- Inventory keeps documented dependencies as metadata only (`chrome-devtools` MCP, attribution link); nothing is executed, imported or installed.
+- Tests: 33 in `tests/skills-registry.test.ts` → **332 total / 15 suites**. Docs: `docs/SKILL_MANAGER.md`; `Build_checklist.md` §7 item 1 marked verified.

@@ -259,9 +259,9 @@ Define and implement explicit states, for example:
 
 ---
 
-## 7. Phase 3 — Skill Manager (future)
+## 7. Phase 3 — Skill Manager (in progress)
 
-- [ ] Build a registry from the verified Skills inventory.
+- [x] Build a registry from the verified Skills inventory. → `src/skills/` (`SkillRegistry`, `createVerifiedSkillRegistry`, `VERIFIED_SKILLS_INVENTORY` with 25 skills); deterministic listing, atomic `replaceAll`, duplicate rejection; `tests/skills-registry.test.ts` (VERIFIED)
 - [ ] Discover and refresh Skills without executing their contents.
 - [ ] Match task intent to Skill capabilities.
 - [ ] Check dependencies and model/tool compatibility.
@@ -270,7 +270,7 @@ Define and implement explicit states, for example:
 - [ ] Track Skill activation, usage, outcome and failure.
 - [ ] Keep Skills isolated from provider secrets.
 - [ ] Provide disable/rollback controls.
-- [ ] Test duplicate IDs, malformed metadata and untrusted Skill instructions.
+- [ ] Test duplicate IDs, malformed metadata and untrusted Skill instructions. → duplicate IDs and malformed metadata covered by `tests/skills-registry.test.ts`; untrusted SKILL.md body scanning still pending (PARTIAL)
 
 ---
 
@@ -278,7 +278,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 299/299 across 14 suites (VERIFIED)
+- [x] Unit tests pass. → 332/332 across 15 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
@@ -358,7 +358,7 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **COMPLETE — core, integration and live verification 2026-11-06** | 299 tests; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
-| Phase 3 | Skill Manager | **READY — not started** | Pending |
+| Phase 3 | Skill Manager | **IN PROGRESS — registry + metadata validation 2026-11-06** | 33 tests; `src/skills/`, `tests/skills-registry.test.ts`, `docs/SKILL_MANAGER.md` |
 
 ### Immediate next action
-Phases 0, 1, 1.2 and 2 are complete. Phase 2 now covers the goal/task model, completion gate, approvals, persistent store, fallback/failure tracking, live turn tracking, the read-only `autopilot_goal_status` tool, TUI progress and pending-approval toasts, and live-verified assistant evidence (**299 total**; live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) is the next phase but has not started. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
+Phases 0, 1, 1.2 and 2 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) has started: the verified 25-skill inventory is now a validated, deterministic, atomic registry (`src/skills/`, `tests/skills-registry.test.ts`, 33 tests; **332 total**). Next Phase 3 item: read-only discovery/refresh of `<root>/<id>/SKILL.md` without executing contents. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
