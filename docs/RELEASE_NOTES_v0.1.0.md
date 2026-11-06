@@ -2,7 +2,7 @@
 
 > **Date:** 2026-11-06
 > **Tag:** `v0.1.0` (local)
-> **Tests:** 497/497 across 26 suites; typecheck, lint and build clean.
+> **Tests:** 507/507 across 26 suites; typecheck, lint and build clean.
 
 ## Summary
 
@@ -28,6 +28,9 @@ verified, plus production hardening (observability and release tooling).
   (`SkillCatalog`), semantic content analysis (`analyzeSkillSemantics`).
 - **Observability:** structured redacting logger (`createLogger`) and metrics collector
   (`MetricsCollector`), wired into the plugin; `npm run verify` gate.
+- **Availability/classification hardening:** `classifyErrorSignals` now handles provider
+  error codes (`QUOTA_EXHAUSTED`, `RATE_LIMITED`, `AUTH_FAILED`, `MODEL_NOT_FOUND`, etc.),
+  `status`/`statusCode` aliases, and `isRetryable` fallback → `PROVIDER_UNAVAILABLE`.
 
 ## Safety
 
@@ -39,7 +42,9 @@ verified, plus production hardening (observability and release tooling).
 ## Known limitations (honest)
 
 - Mid-flight interruption: **PARTIAL** (unit/integration covered; real interrupted turn not captured).
-- Quota-exhaustion detection: **UNKNOWN** (no quota-exhausted payload captured on demand).
+- Quota-exhaustion detection logic is unit-tested for quota-exhausted codes and
+  `isRetryable` signals; real end-to-end quota-exhausted payload capture is
+  **UNKNOWN**.
 - Real structured `session.error` payload: **PARTIALLY VERIFIED** (one `UnknownError` payload captured;
   other provider variants not yet captured).
 - Content scanner is advisory; paraphrased attacks can evade it.
@@ -50,7 +55,7 @@ verified, plus production hardening (observability and release tooling).
 npm run verify   # typecheck + lint + build + test
 ```
 
-Result: **497/497 tests across 26 suites**, all green.
+Result: **507/507 tests across 26 suites**, all green.
 
 ## Live evidence
 
