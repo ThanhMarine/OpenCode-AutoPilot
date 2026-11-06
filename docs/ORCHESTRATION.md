@@ -142,8 +142,12 @@ The plugin entry point creates a `GoalTracker` under
 
 - `chat.message` (user role) → records an `in_progress` task titled from the
   message text and linked to the session/message id;
-- `session.idle` → completes matching `in_progress` tasks (never blocked tasks)
-  and shows a one-line `GoalTracker.progressMessage()` toast (completed/total,
+- `session.idle` → completes matching `in_progress` tasks (never blocked tasks).
+  Before completing, the plugin fetches the session messages and attaches the
+  assistant's text from the current turn (messages after the last user message)
+  as evidence, setting `links.toolParts` when that turn used tools. The fetch is
+  best-effort: if it fails, the turn still completes without evidence. It then
+  shows a one-line `GoalTracker.progressMessage()` toast (completed/total,
   blocked/failed counts, next action); if approvals are still pending it then
   shows a second `warning` toast titled "AutoPilot approval" with
   `GoalTracker.pendingApprovalsMessage()` (count, up to 3 summaries, `+N more`);
@@ -169,7 +173,14 @@ Turn tracking was verified against a real `opencode run` session on 2026-11-03:
 `session.idle` completed it with real session/message ids linked. Evidence:
 `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`.
 
+Assistant evidence was verified live on 2026-11-06: a real `opencode run`
+produced a completed task whose evidence summary was the assistant's reply, and
+a tool-using probe linked `toolParts: true`. Evidence:
+`docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`.
+
 ## 10. Remaining work (honest)
 
-- Record assistant evidence when a turn completes (`session.idle` carries only a
-  session id; the text needs a message fetch).
+- Phase 2 integration items are complete. Phase 3 (Skill Manager) is not
+  started.
+- Evidence is text-only: a purely tool-calling turn completes without a text
+  summary (flagged through `links.toolParts`).

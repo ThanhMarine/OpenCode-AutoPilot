@@ -428,6 +428,61 @@ export class PluginFallbackOrchestrator {
     return this.goalTracker.completeTurn({ sessionId, assistantText });
   }
 
+  /**
+   * Complete the in-progress task for a session and attach the last assistant
+   * message as evidence. `session.idle` only carries a session id, so the text
+   * has to be fetched. Returns false when there is nothing to complete or the
+   * fetch fails (evidence is best-effort, never blocking).
+   */
+  async completeTurnFromSession(sessionId: string): Promise<boolean> {
+    if (!this.goalTracker) return false;
+    const pending = this.goalTracker.currentGoal.tasks.some(
+      task => task.links.sessionId === sessionId && task.state === 'in_progress'
+    );
+    if (!pending) return false;
+
+    const messages = await this.loadMessages(sessionId);
+    const evidence = this.lastAssistantEvidence(messages);
+    return this.goalTracker.completeTurn({
+      sessionId,
+      ...(evidence.assistantText ? { assistantText: evidence.assistantText } : {}),
+      toolParts: evidence.toolParts
+    });
+  }
+
+  private lastAssistantEvidence(messages: PluginSessionMessage[]): {
+    assistantText?: string;
+    toolParts: boolean;
+  } {
+    // A turn can contain several assistant messages (one per step). Scope the
+    // evidence to the messages after the last user message so a trailing
+    // tool-only step does not hide the assistant's actual text.
+    let start = 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.info.role === 'user') {
+        start = i + 1;
+        break;
+      }
+    }
+
+    const turn = messages.slice(start);
+    const assistantMessages = turn.filter(message => message.info.role === 'assistant');
+    const assistantText = assistantMessages
+      .flatMap(message => message.parts)
+      .filter(part => part.type === 'text' && typeof part.text === 'string')
+      .map(part => part.text?.trim() ?? '')
+      .filter(chunk => chunk.length > 0)
+      .join('\n');
+    const toolParts = assistantMessages.some(message =>
+      message.parts.some(part => part.type === 'tool')
+    );
+
+    return {
+      ...(assistantText ? { assistantText } : {}),
+      toolParts
+    };
+  }
+
   progressMessage(): string | null {
     if (!this.goalTracker) return null;
     return this.goalTracker.progressMessage();

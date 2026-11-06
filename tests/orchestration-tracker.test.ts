@@ -165,6 +165,14 @@ describe('recordRequest and completeTurn', () => {
     expect(task?.evidence[0]?.summary).toBe('finished the work');
   });
 
+  it('records that the completed turn used tool parts', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'work', messageId: 'msg_1' });
+    tracker.completeTurn({ sessionId: 'ses_1', toolParts: true });
+
+    expect(tracker.currentGoal.tasks[0]?.links.toolParts).toBe(true);
+  });
+
   it('does not complete blocked tasks on session idle', () => {
     const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
     tracker.recordRequest({ sessionId: 'ses_1', text: 'work', messageId: 'msg_1' });

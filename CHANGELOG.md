@@ -88,3 +88,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `GoalTracker.pendingApprovalsMessage()` returns `N pending approval(s): ...` with up to 3 summaries and a `+N more` overflow (null when none pending or all decided).
 - On tracked turn completion the plugin entry shows a second `warning` toast titled "AutoPilot approval" after the success progress toast; silent when no approvals are pending.
 - Tests: tracker 25 (+4), orchestrator goal tracking (+2), plugin entry 15 (+2) → **290 total / 14 suites**.
+
+### Added - Assistant evidence on turn completion (2026-11-06)
+- `session.idle` now fetches session messages and attaches the assistant's text from the current turn window (messages after the last user message) as task evidence; multi-step turns keep text even when the last step is tool-only, and `links.toolParts` is set when the turn used tools.
+- `GoalTracker.completeTurn()` accepts `toolParts`; `PluginFallbackOrchestrator.completeTurnFromSession()` performs the best-effort fetch (skipped when no task is in progress; a failed fetch still completes the turn).
+- Tests: tracker 26 (+1), plugin 23 (+2), plugin entry 17 (+2) → **299 total / 14 suites**. Live-verified with a real `opencode run`: evidence summary was the assistant reply and a tool-using probe linked `toolParts: true` (`docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`).
+- Phase 2 (§6.2) is complete; Phase 3 remains not started.

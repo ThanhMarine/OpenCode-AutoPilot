@@ -246,15 +246,16 @@ Define and implement explicit states, for example:
 - [x] Persist goals atomically and reject corrupt/unknown-version files. → `GoalStore` in `src/orchestration/store.ts`, secret scrubbing, capacity guard (VERIFIED)
 - [x] Tests: 40 cases across creation, transitions, links, evidence, approvals, completion gate, report and store. → `tests/orchestration.test.ts` (VERIFIED)
 
-### 6.2 Plugin/agent integration (in progress)
+### 6.2 Plugin/agent integration (complete — verified 2026-11-06)
 - [x] Expose goal/task operations through an OpenCode plugin tool or command. → read-only `autopilot_goal_status` tool (no args) formats `buildProgressReport`: task counts, task list with reasons, acceptance, pending approvals, next action; registered only when tracking is enabled; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Create/update goals from live session turns. → `chat.message` output text → `in_progress`; `session.idle` → completed; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Persist progress automatically on each fallback and on blocked/paused outcomes. → plugin entry wires `GoalTracker`; `tests/plugin.test.ts` goal-tracking cases (VERIFIED)
 - [x] Surface progress in the TUI. → `GoalTracker.progressMessage()` compact summary shown as a success toast on tracked turn completion; `tests/orchestration-tracker.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Surface pending approvals in the TUI. → `GoalTracker.pendingApprovalsMessage()` (count + up to 3 summaries, `+N more`) shown as a warning "AutoPilot approval" toast after the progress toast on tracked turn completion; silent when none pending; tests cover null/decided/capped cases (VERIFIED)
+- [x] Record assistant evidence when a turn completes. → `session.idle` fetches messages, extracts assistant text from the current turn window and sets `links.toolParts`; best-effort fetch; `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`, live `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` (VERIFIED)
 - [x] Integration-test goal tracking against a live plugin session. → real `opencode run` with the built plugin: `chat.message` → `in_progress`, `session.idle` → `completed`, real session/message ids linked; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md` (VERIFIED)
 
-**Gate:** Phase 2 is not complete until the integration items above are implemented and tested. Phase 3 remains out of scope until then.
+**Gate:** Phase 2 integration items above are implemented, unit-tested and live-verified (2026-11-06). Phase 3 may start.
 
 ---
 
@@ -277,7 +278,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 160/160 across 7 suites (VERIFIED)
+- [x] Unit tests pass. → 299/299 across 14 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
@@ -356,8 +357,8 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
-| Phase 2 | Goal and task orchestration | **IN PROGRESS — core model, fallback tracking and live turn tracking complete 2026-11-03; goal tool/command and TUI surface pending** | 57 tests across orchestration + tracker; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md` |
-| Phase 3 | Skill Manager | **PLANNED — out of scope until Phase 2 integration is complete** | Pending |
+| Phase 2 | Goal and task orchestration | **COMPLETE — core, integration and live verification 2026-11-06** | 299 tests; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
+| Phase 3 | Skill Manager | **READY — not started** | Pending |
 
 ### Immediate next action
-Phases 0, 1 and 1.2 are complete. Phase 2 core (goal/task model, completion gate, approvals, progress report, persistent store), fallback/failure goal tracking and live turn tracking in the plugin are implemented and tested (**270 total**, live-verified 2026-11-03). Remaining Phase 2 work: a plugin tool/command to read goal status, assistant evidence on turn completion, and TUI progress/approval surfacing (`Build_checklist.md` §6.2). Phase 3 stays out of scope until then. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
+Phases 0, 1, 1.2 and 2 are complete. Phase 2 now covers the goal/task model, completion gate, approvals, persistent store, fallback/failure tracking, live turn tracking, the read-only `autopilot_goal_status` tool, TUI progress and pending-approval toasts, and live-verified assistant evidence (**299 total**; live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) is the next phase but has not started. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.

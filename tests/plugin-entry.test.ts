@@ -133,6 +133,76 @@ describe('AutoPilotPlugin entry point', () => {
     );
   });
 
+  it('records assistant evidence on turn completion', async () => {
+    const input = fakeInput();
+    const messages = input.client.session.messages as ReturnType<typeof vi.fn>;
+    messages.mockResolvedValue({
+      data: [
+        { info: { role: 'user' }, parts: [{ type: 'text', text: 'fix the failing build' }] },
+        {
+          info: { role: 'assistant' },
+          parts: [{ type: 'text', text: 'Build is green now' }, { type: 'tool' }]
+        }
+      ]
+    });
+
+    const hooks = await AutoPilotPlugin(input, {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    const parsed = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ tasks: Array<{ evidence: Array<{ summary: string }>; links: { toolParts?: boolean } }> }>;
+    };
+    const task = parsed.goals[0]?.tasks[0];
+    expect(task?.evidence[0]?.summary).toBe('Build is green now');
+    expect(task?.links.toolParts).toBe(true);
+    expect(messages).toHaveBeenCalledWith({
+      path: { id: 'ses_1' },
+      query: { directory: tempDir }
+    });
+  });
+
+  it('completes the turn even when the evidence fetch fails', async () => {
+    const input = fakeInput();
+    const messages = input.client.session.messages as ReturnType<typeof vi.fn>;
+    messages.mockRejectedValueOnce(new Error('fetch failed'));
+
+    const hooks = await AutoPilotPlugin(input, {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    expect(input.client.tui?.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({ title: 'AutoPilot progress', variant: 'success' })
+      })
+    );
+
+    const parsed = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ tasks: Array<{ state: string; evidence: unknown[] }> }>;
+    };
+    const task = parsed.goals[0]?.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.evidence).toEqual([]);
+  });
+
   it('does not show a progress toast for an untracked session idle event', async () => {
     const input = fakeInput();
     const hooks = await AutoPilotPlugin(input, {});

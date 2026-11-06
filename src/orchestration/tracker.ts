@@ -48,6 +48,7 @@ export interface RequestContext {
 export interface TurnCompletionContext {
   sessionId: string;
   assistantText?: string;
+  toolParts?: boolean;
   evidence?: ExecutionEvidence;
 }
 
@@ -141,6 +142,7 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
       if (task.links.sessionId !== ctx.sessionId || task.state !== 'in_progress') continue;
       task.state = 'completed';
       task.updatedAt = now;
+      if (ctx.toolParts) task.links = { ...task.links, toolParts: true };
       if (ctx.assistantText) {
         task.evidence = [
           ...task.evidence,

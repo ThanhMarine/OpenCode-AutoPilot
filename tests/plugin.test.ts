@@ -126,7 +126,7 @@ function makeHarness(options: {
     config: options.config
   });
 
-  return { orchestrator, client, fork, prompt, showToast, log, store, discover, goalTracker: options.goalTracker };
+  return { orchestrator, client, fork, prompt, messages, showToast, log, store, discover, goalTracker: options.goalTracker };
 }
 
 describe('PluginFallbackOrchestrator — fallback path', () => {
@@ -317,6 +317,98 @@ describe('PluginFallbackOrchestrator — goal tracking', () => {
     expect(harness.orchestrator.completeTurn('ses_1')).toBe(true);
     expect(harness.orchestrator.completeTurn('ses_1')).toBe(false);
     expect(harness.orchestrator.progressMessage()).toContain('1/1 tasks completed');
+  });
+
+  it('completes a turn from the session, attaching assistant evidence', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: [
+        { info: { role: 'user' }, parts: [{ type: 'text', text: 'fix the build' }] },
+        {
+          info: { role: 'assistant' },
+          parts: [{ type: 'text', text: 'Tests pass now' }, { type: 'tool' }]
+        }
+      ]
+    });
+
+    harness.orchestrator.recordRequest('ses_1', 'fix the build', 'msg_1');
+    expect(await harness.orchestrator.completeTurnFromSession('ses_1')).toBe(true);
+
+    const task = goalTracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.evidence[0]?.summary).toBe('Tests pass now');
+    expect(task?.links.toolParts).toBe(true);
+    expect(harness.messages).toHaveBeenCalledWith({
+      path: { id: 'ses_1' },
+      query: { directory: tempDir }
+    });
+  });
+
+  it('collects evidence across multi-step assistant messages in the current turn', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: [
+        { info: { role: 'user' }, parts: [{ type: 'text', text: 'fix the build' }] },
+        { info: { role: 'assistant' }, parts: [{ type: 'text', text: 'Looking at the failing test' }] },
+        { info: { role: 'assistant' }, parts: [{ type: 'tool' }] },
+        { info: { role: 'assistant' }, parts: [{ type: 'tool' }] }
+      ]
+    });
+
+    harness.orchestrator.recordRequest('ses_1', 'fix the build', 'msg_1');
+    expect(await harness.orchestrator.completeTurnFromSession('ses_1')).toBe(true);
+
+    const task = goalTracker.currentGoal.tasks[0];
+    expect(task?.evidence[0]?.summary).toBe('Looking at the failing test');
+    expect(task?.links.toolParts).toBe(true);
+  });
+
+  it('ignores assistant text from an earlier turn when computing evidence', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: [
+        { info: { role: 'user' }, parts: [{ type: 'text', text: 'first request' }] },
+        { info: { role: 'assistant' }, parts: [{ type: 'text', text: 'older answer' }] },
+        { info: { role: 'user' }, parts: [{ type: 'text', text: 'second request' }] },
+        { info: { role: 'assistant' }, parts: [{ type: 'text', text: 'newer answer' }] }
+      ]
+    });
+
+    harness.orchestrator.recordRequest('ses_1', 'second request', 'msg_2');
+    expect(await harness.orchestrator.completeTurnFromSession('ses_1')).toBe(true);
+
+    expect(goalTracker.currentGoal.tasks[0]?.evidence[0]?.summary).toBe('newer answer');
+  });
+
+  it('skips the message fetch when no task is in progress', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker });
+
+    expect(await harness.orchestrator.completeTurnFromSession('ses_missing')).toBe(false);
+    expect(harness.messages).not.toHaveBeenCalled();
+  });
+
+  it('still completes the turn when the message fetch fails', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker });
+    harness.messages.mockRejectedValueOnce(new Error('fetch failed'));
+
+    harness.orchestrator.recordRequest('ses_1', 'fix the build', 'msg_1');
+    expect(await harness.orchestrator.completeTurnFromSession('ses_1')).toBe(true);
+
+    const task = goalTracker.currentGoal.tasks[0];
+    expect(task?.state).toBe('completed');
+    expect(task?.evidence).toHaveLength(0);
+  });
+
+  it('does not fetch messages when goal tracking is not configured', async () => {
+    const harness = makeHarness();
+
+    expect(await harness.orchestrator.completeTurnFromSession('ses_1')).toBe(false);
+    expect(harness.messages).not.toHaveBeenCalled();
   });
 
   it('returns no progress summary when goal tracking is not configured', () => {
