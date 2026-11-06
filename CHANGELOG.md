@@ -112,3 +112,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `matchSkills()`/`recommendSkills()` in `src/skills/matcher.ts`: deterministic token scoring with light stemming, stopword removal, id/name/description weights, optional category boost and a capped focus bonus; ties break by skill id.
 - Recommendation only: the matcher reads the registry and explains each score, but never activates, installs or mutates anything.
 - Tests: 13 in `tests/skills-matcher.test.ts` → **359 total / 17 suites**.
+
+### Added - Phase 3 skill compatibility checks (2026-11-06)
+- `checkSkillCompatibility()` evaluates MCP-server and binary dependencies against caller-supplied availability lists and requires model tool calling for MCP-dependent skills; missing information yields `unknown`, never a false positive.
+- External references stay metadata-only. `assessMatches()` annotates recommendations in order and `filterCompatibleMatches()` drops only provably incompatible skills.
+- Tests: 11 in `tests/skills-compatibility.test.ts` → **370 total / 18 suites**.

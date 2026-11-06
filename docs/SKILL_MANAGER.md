@@ -2,8 +2,9 @@
 
 > Status: **in progress**. Registry + metadata validation landed 2026-11-06;
 > read-only disk discovery/refresh landed 2026-11-06; intent matching landed
-> 2026-11-06. Compatibility checks, recommendation/activation separation,
-> approvals, usage tracking and disable/rollback controls are still pending.
+> 2026-11-06; dependency/model compatibility checks landed 2026-11-06.
+> Recommendation/activation separation, approvals, usage tracking and
+> disable/rollback controls are still pending.
 
 ## 1. Principles
 
@@ -27,6 +28,7 @@ src/skills/
 ├── registry.ts   SkillRegistry and createVerifiedSkillRegistry()
 ├── discovery.ts  read-only SKILL.md scan + atomic refresh
 ├── matcher.ts    intent-to-skill recommendation (no activation)
+├── compatibility.ts  dependency/model/tool checks
 └── index.ts      public exports
 ```
 
@@ -145,9 +147,26 @@ It is **recommendation only**: the function reads the registry and returns
 matches with their `reasons`; it never activates a skill, changes goal state or
 installs anything. Empty intent without a category returns `[]`.
 
-## 9. Remaining work
+## 9. Dependency and capability compatibility
 
-- Dependency/model/tool compatibility checks for recommended skills.
+`checkSkillCompatibility(skill, context)` evaluates each requirement as
+`satisfied`, `missing` or `unknown`:
+
+- `mcp-server` dependencies are checked against `availableMcpServers`
+  (case-insensitive); a skill with an MCP dependency also requires model tool
+  calling when `context.model` is supplied (`supportsTools`);
+- `binary` dependencies are checked against `availableBinaries`;
+- `external-reference` dependencies are metadata only and always satisfied —
+  the reference is never fetched or executed;
+- omitting an availability list yields `unknown`, never a false `satisfied`.
+
+A skill is `incompatible` if any check is `missing`, `unknown` if any check is
+`unknown`, otherwise `compatible`. `assessMatches()` annotates recommendations
+without reordering them; `filterCompatibleMatches()` drops only provably
+incompatible skills, keeping unknown ones visible.
+
+## 10. Remaining work
+
 - Recommendation separate from activation; approval for install/update/
   permission expansion/external execution.
 - Activation/outcome/failure tracking and disable/rollback controls.
