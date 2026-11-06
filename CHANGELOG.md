@@ -117,3 +117,9 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `checkSkillCompatibility()` evaluates MCP-server and binary dependencies against caller-supplied availability lists and requires model tool calling for MCP-dependent skills; missing information yields `unknown`, never a false positive.
 - External references stay metadata-only. `assessMatches()` annotates recommendations in order and `filterCompatibleMatches()` drops only provably incompatible skills.
 - Tests: 11 in `tests/skills-compatibility.test.ts` → **370 total / 18 suites**.
+
+### Added - Phase 3 recommendation/activation split with approval gate (2026-11-06)
+- `SkillActivationManager` in `src/skills/activation.ts` keeps recommendations and activation as separate states (`recommended -> pending-approval -> approved -> active -> disabled`, with `rejected` as a terminal branch); `recommend()` never activates and `activate()` refuses a raw recommendation.
+- `install`, `update`, `permission-expansion` and `external-execution` always require an explicit approval decision; `evaluateSkillActivation()` is the pure fail-closed gate and incompatible/unavailable skills are refused before a record is created.
+- Activation is in-memory only and never installs, downloads, executes or modifies a skill; `disable()` handles active records (rollback still pending).
+- Tests: 19 in `tests/skills-activation.test.ts` → **389 total / 19 suites**. `Build_checklist.md` §7 items 5 and 6 marked verified; item 9 stays PARTIAL (body scanning).

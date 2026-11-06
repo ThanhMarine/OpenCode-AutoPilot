@@ -2,9 +2,9 @@
 
 > Status: **in progress**. Registry + metadata validation landed 2026-11-06;
 > read-only disk discovery/refresh landed 2026-11-06; intent matching landed
-> 2026-11-06; dependency/model compatibility checks landed 2026-11-06.
-> Recommendation/activation separation, approvals, usage tracking and
-> disable/rollback controls are still pending.
+> 2026-11-06; dependency/model compatibility checks landed 2026-11-06;
+> recommendation/activation separation and the approval gate landed 2026-11-06.
+> Usage tracking and rollback are still pending; disable is implemented.
 
 ## 1. Principles
 
@@ -29,6 +29,7 @@ src/skills/
 ├── discovery.ts  read-only SKILL.md scan + atomic refresh
 ├── matcher.ts    intent-to-skill recommendation (no activation)
 ├── compatibility.ts  dependency/model/tool checks
+├── activation.ts recommendation/activation split + approval gate
 └── index.ts      public exports
 ```
 
@@ -165,11 +166,35 @@ A skill is `incompatible` if any check is `missing`, `unknown` if any check is
 without reordering them; `filterCompatibleMatches()` drops only provably
 incompatible skills, keeping unknown ones visible.
 
-## 10. Remaining work
+## 10. Recommendation vs activation and approvals
 
-- Recommendation separate from activation; approval for install/update/
-  permission expansion/external execution.
-- Activation/outcome/failure tracking and disable/rollback controls.
+`SkillActivationManager` keeps recommendations and activation as separate
+records/states:
+
+```
+recommended -> pending-approval -> approved -> active -> disabled
+                    \-> rejected
+```
+
+- `recommend()` creates a `recommended` record and never activates;
+- `requestActivation()` is the explicit transition (optionally from a
+  recommendation id), and rejects incompatible or unavailable skills;
+- `install`, `update`, `permission-expansion` and `external-execution` always
+  land in `pending-approval`;
+- `decide()` accepts `approved`/`rejected` only for a pending record;
+- `activate()` only accepts an approved record — a raw recommendation and a
+  pending/rejected record are refused with distinct error codes;
+- `disable()` is available for active records.
+
+`evaluateSkillActivation()` is the pure gate behind these rules and fails closed:
+high-impact actions without an explicit `approved` decision are never allowed.
+The manager stores state in memory only; it does not install, download, execute
+or modify skills, and no network access occurs.
+
+## 11. Remaining work
+
+- Activation/outcome/failure usage tracking.
+- Rollback (disable exists; restoring a previous version does not).
 - Untrusted-instruction scanning of SKILL.md bodies (metadata validation exists;
   content scanning does not).
 - Freshness: no watcher or cache yet; discovery runs on demand.
