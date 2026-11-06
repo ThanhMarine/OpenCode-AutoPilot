@@ -134,3 +134,10 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `SkillActivationManager.rollback()` restores a `disabled` record to `active`, clears `disabledAt` and records `rolledBackAt`; missing and non-disabled records are refused.
 - Rollback is explicitly state-only: AutoPilot never installs skill content, so there is no file/content version to restore.
 - Tests: 3 added to `tests/skills-activation.test.ts` (22 there) → **422 total / 20 suites**. `Build_checklist.md` §7 item 9 marked verified.
+
+### Added - Phase 3 untrusted content scanning and secret isolation (2026-11-06)
+- `scanSkillContent()`/`scanSkillFile()` in `src/skills/scanner.ts` report instruction overrides, approval bypass, permission escalation, code execution, secret exposure and data exfiltration with 1-based lines and redacted excerpts; files are capped at 256 KiB and never executed.
+- Findings inside explicit prohibitions or quoted examples are lowered one severity level (`context: 'prohibited' | 'example'`), reducing noise from security documentation without hiding the pattern.
+- Metadata validation now rejects credential-shaped names/descriptions (`secret-detected`); shared `src/skills/redact.ts` handles usage-note and excerpt redaction.
+- Real-root scan: 25 skills / 0 errors, 21 clean, 1 low, 3 medium, 0 high; all four flagged matches reviewed as defensive/example context (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
+- Tests: 20 in `tests/skills-scanner.test.ts`, 2 added to `tests/skills-registry.test.ts` → **444 total / 21 suites**. Phase 3 (§7) core complete; remaining items are enhancement-only (watcher/cache, usage persistence, semantic scanning).

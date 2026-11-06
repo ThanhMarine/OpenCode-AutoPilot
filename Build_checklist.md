@@ -255,11 +255,11 @@ Define and implement explicit states, for example:
 - [x] Record assistant evidence when a turn completes. → `session.idle` fetches messages, extracts assistant text from the current turn window and sets `links.toolParts`; best-effort fetch; `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`, live `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` (VERIFIED)
 - [x] Integration-test goal tracking against a live plugin session. → real `opencode run` with the built plugin: `chat.message` → `in_progress`, `session.idle` → `completed`, real session/message ids linked; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md` (VERIFIED)
 
-**Gate:** Phase 2 integration items above are implemented, unit-tested and live-verified (2026-11-06). Phase 3 may start.
+**Gate:** Phase 2 integration items above are implemented, unit-tested and live-verified (2026-11-06). Phase 3 core is implemented, unit-tested and real-root verified (2026-11-06).
 
 ---
 
-## 7. Phase 3 — Skill Manager (in progress)
+## 7. Phase 3 — Skill Manager (core complete)
 
 - [x] Build a registry from the verified Skills inventory. → `src/skills/` (`SkillRegistry`, `createVerifiedSkillRegistry`, `VERIFIED_SKILLS_INVENTORY` with 25 skills); deterministic listing, atomic `replaceAll`, duplicate rejection; `tests/skills-registry.test.ts` (VERIFIED)
 - [x] Discover and refresh Skills without executing their contents. → `discoverSkills` scans `<root>/<id>/SKILL.md` only (symlinks skipped, 256 KiB cap), parses frontmatter as data, reports invalid entries, sorts by id; `discoverAndRefresh` uses the registry's atomic snapshot; real global root scan 25 skills / 0 errors (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `tests/skills-discovery.test.ts`) (VERIFIED)
@@ -268,9 +268,9 @@ Define and implement explicit states, for example:
 - [x] Separate recommendation from activation. → `SkillActivationManager` in `src/skills/activation.ts`: `recommend()` records a recommendation, `requestActivation()` is the explicit transition, and `activate()` refuses a raw recommendation with `invalid-transition` (`tests/skills-activation.test.ts`) (VERIFIED)
 - [x] Require approval for installation, update, permission expansion or external execution. → `install`/`update`/`permission-expansion`/`external-execution` land in `pending-approval`; `decide()` records the human decision and `activate()` fails closed for pending/rejected records; `evaluateSkillActivation()` is the pure gate (`tests/skills-activation.test.ts`) (VERIFIED)
 - [x] Track Skill activation, usage, outcome and failure. → `SkillUsageTracker` in `src/skills/usage.ts`: activation/usage/outcome/failure events, summaries (success rate, durations, latest outcome/error), `rankByReliability`, credential redaction in notes; in-memory only (`tests/skills-usage.test.ts`) (VERIFIED)
-- [ ] Keep Skills isolated from provider secrets.
+- [x] Keep Skills isolated from provider secrets. → metadata validation rejects credential-shaped names/descriptions (`secret-detected`); usage notes and scan excerpts redact credential-shaped fragments (`src/skills/redact.ts`); skills never receive provider credentials (`tests/skills-registry.test.ts`, `tests/skills-scanner.test.ts`, `tests/skills-usage.test.ts`) (VERIFIED)
 - [x] Provide disable/rollback controls. → `disable()` deactivates active records; `rollback()` restores a disabled record to active and sets `rolledBackAt`; rollback is state-only (AutoPilot never installs content, so there is no file version to restore) (`tests/skills-activation.test.ts`) (VERIFIED)
-- [ ] Test duplicate IDs, malformed metadata and untrusted Skill instructions. → duplicate IDs and malformed metadata covered by `tests/skills-registry.test.ts`; untrusted SKILL.md body scanning still pending (PARTIAL)
+- [x] Test duplicate IDs, malformed metadata and untrusted Skill instructions. → duplicate IDs and malformed metadata in `tests/skills-registry.test.ts`; untrusted body patterns in `tests/skills-scanner.test.ts` (instruction override, approval bypass, permission escalation, code execution, secrets, exfiltration); real-root scan 25 skills / 4 defensive-context findings / 0 high (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`) (VERIFIED)
 
 ---
 
@@ -278,7 +278,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 422/422 across 20 suites (VERIFIED)
+- [x] Unit tests pass. → 444/444 across 21 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
@@ -358,7 +358,7 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **COMPLETE — core, integration and live verification 2026-11-06** | 299 tests; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
-| Phase 3 | Skill Manager | **IN PROGRESS — registry, validation, discovery, matching, compatibility, activation gate, usage tracking and rollback 2026-11-06** | 123 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md` |
+| Phase 3 | Skill Manager | **CORE COMPLETE — 2026-11-06** | 145 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`; remaining enhancements: watcher/cache freshness, usage persistence |
 
 ### Immediate next action
-Phases 0, 1, 1.2 and 2 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) now has a validated registry, read-only `SKILL.md` discovery/atomic refresh, recommendation-only intent matching, information-honest dependency/model compatibility checks, a recommendation/activation split with an approval gate, activation/usage/outcome/failure tracking with credential redaction, and disable/state-rollback controls (`src/skills/`, 123 tests; **422 total**; real global root scan 25 skills / 0 errors). Next Phase 3 item: untrusted-instruction scanning of SKILL.md bodies. Remaining Phase 3 gaps: body scanning and usage persistence; rollback is state-only by design. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
+Phases 0, 1, 1.2, 2 and 3 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06; Phase 3 real-root verified 2026-11-06). Phase 3 (Skill Manager) now has a validated registry, read-only `SKILL.md` discovery/atomic refresh, recommendation-only intent matching, information-honest dependency/model compatibility checks, a recommendation/activation split with an approval gate, activation/usage/outcome/failure tracking, disable/state-rollback controls, credential isolation and an advisory untrusted-content scanner (`src/skills/`, 145 tests; **444 total**; real global root scan 25 skills / 0 errors; content scan 0 high). Remaining work is enhancement-only: watcher/cache freshness, usage persistence and semantic (non-pattern) content analysis. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.

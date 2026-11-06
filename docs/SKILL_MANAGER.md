@@ -5,7 +5,8 @@
 > 2026-11-06; dependency/model compatibility checks landed 2026-11-06;
 > recommendation/activation separation and the approval gate landed 2026-11-06;
 > activation/usage/outcome/failure tracking landed 2026-11-06; disable and
-> state rollback landed 2026-11-06. Untrusted-body scanning is still pending.
+> state rollback landed 2026-11-06; untrusted-content scanning landed
+> 2026-11-06. Remaining work is enhancement-only (freshness, persistence).
 
 ## 1. Principles
 
@@ -32,6 +33,8 @@ src/skills/
 ├── compatibility.ts  dependency/model/tool checks
 ├── activation.ts recommendation/activation split + approval gate
 ├── usage.ts      activation/usage/outcome/failure history
+├── redact.ts     credential-shaped text detection/redaction
+├── scanner.ts    advisory untrusted-content scanner
 └── index.ts      public exports
 ```
 
@@ -62,6 +65,7 @@ src/skills/
 | `missing-id` / `invalid-id` | absent/blank id, uppercase, spaces, too long |
 | `missing-name` / `invalid-name` | absent/blank or over 120 chars |
 | `missing-description` / `description-too-long` | absent/blank or over 2000 chars |
+| `secret-detected` | the name or description contains a credential-shaped value |
 | `unknown-category` | categories not an array or a category outside the set |
 | `invalid-dependency` | dependency not an object, unknown kind or missing name |
 | `unknown-source` / `unknown-runtime-state` | values outside their unions |
@@ -220,9 +224,33 @@ Free-form notes are capped at 500 chars and credential-shaped fragments
 The tracker is in-memory only and never installs, executes or contacts a
 provider.
 
-## 12. Remaining work
+## 12. Untrusted content scanning
 
-- Untrusted-instruction scanning of SKILL.md bodies (metadata validation exists;
-  content scanning does not).
-- Freshness: no watcher or cache yet; discovery runs on demand.
+`scanSkillContent(content, options?)` and `scanSkillFile(path, options?)` are
+**advisory** scanners for `SKILL.md` bodies:
+
+- they only read text and match fixed patterns — nothing is executed, imported,
+  evaluated or followed;
+- they report `instruction-override`, `approval-bypass`,
+  `permission-escalation`, `code-execution`, `secret-exposure` and
+  `data-exfiltration` findings with a 1-based line and a redacted excerpt;
+- findings inside an explicit prohibition or quoted example are lowered one
+  severity level and tagged `context: 'prohibited' | 'example'`;
+- risk is the highest finding severity (`none`/`low`/`medium`/`high`);
+- file reads are capped (default 256 KiB) and never execute the file.
+
+Real-root result (2026-11-06): 25 skills discovered, 0 errors, 21 with no
+findings, 1 low, 3 medium, 0 high; all four flagged matches were defensive
+prohibitions or quoted examples (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
+
+Credential isolation is enforced in two places: metadata validation rejects
+credential-shaped names/descriptions (`secret-detected`), and usage notes plus
+scan excerpts redact credential-shaped fragments before storage or display.
+Skills never receive provider credentials.
+
+## 13. Remaining work
+
+- Freshness: no watcher or cache yet; discovery and scanning run on demand.
 - Persistence for usage history (currently in-memory, per process).
+- The content scanner is pattern-based and advisory; it is not a semantic
+  sandbox, and paraphrased attacks can evade it.

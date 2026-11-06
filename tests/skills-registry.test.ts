@@ -176,6 +176,16 @@ describe('SkillRegistry', () => {
     ['overlong name', customSkill({ name: 'x'.repeat(121) }), 'invalid-name'],
     ['missing description', customSkill({ description: '  ' }), 'missing-description'],
     [
+      'secret in name',
+      customSkill({ name: 'token: abcdefgh1234' }),
+      'secret-detected'
+    ],
+    [
+      'secret in description',
+      customSkill({ description: 'Use sk-abcdefgh1234 to authenticate' }),
+      'secret-detected'
+    ],
+    [
       'overlong description',
       customSkill({ description: 'x'.repeat(MAX_SKILL_DESCRIPTION_LENGTH + 1) }),
       'description-too-long'

@@ -50,6 +50,7 @@ export type SkillRegistrationErrorCode =
   | 'invalid-name'
   | 'missing-description'
   | 'description-too-long'
+  | 'secret-detected'
   | 'unknown-category'
   | 'invalid-dependency'
   | 'unknown-source'

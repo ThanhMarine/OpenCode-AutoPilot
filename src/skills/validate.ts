@@ -1,5 +1,6 @@
 import { TASK_CATEGORIES } from '../ranking/task-categories.js';
 import type { TaskCategory } from '../ranking/task-categories.js';
+import { containsSensitiveText } from './redact.js';
 import type {
   SkillDependency,
   SkillDependencyKind,
@@ -150,6 +151,9 @@ export function validateSkillMetadata(input: unknown): SkillValidationResult {
   if (name.length > MAX_SKILL_NAME_LENGTH) {
     return fail('invalid-name', `Skill name exceeds ${MAX_SKILL_NAME_LENGTH} chars`, id);
   }
+  if (containsSensitiveText(name)) {
+    return fail('secret-detected', 'Skill name looks like it contains a credential', id);
+  }
 
   const description = readOptionalString(input['description']);
   if (!description) return fail('missing-description', 'Skill description is required', id);
@@ -157,6 +161,13 @@ export function validateSkillMetadata(input: unknown): SkillValidationResult {
     return fail(
       'description-too-long',
       `Skill description exceeds ${MAX_SKILL_DESCRIPTION_LENGTH} chars`,
+      id
+    );
+  }
+  if (containsSensitiveText(description)) {
+    return fail(
+      'secret-detected',
+      'Skill description looks like it contains a credential',
       id
     );
   }

@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_SKILL_ID_LENGTH, SKILL_ID_PATTERN } from './validate.js';
+import { redactSensitiveText } from './redact.js';
+
+export { redactSensitiveText } from './redact.js';
 
 /**
  * Usage tracking is history only. It never activates a skill, changes its
@@ -120,15 +123,6 @@ function fail(code: SkillUsageErrorCode, message: string): SkillUsageResult {
  * Redact credential-shaped fragments from free-form text. Usage notes are
  * untrusted input and must never become a secret leak (Build_checklist §0.2).
  */
-export function redactSensitiveText(value: string): string {
-  return value
-    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, '[redacted]')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._-]{8,}/gi, '$1[redacted]')
-    .replace(
-      /\b(api[-_]?key|token|secret|password)\s*[:=]\s*[^\s]+/gi,
-      '$1=[redacted]'
-    );
-}
 
 function normalizeReference(
   value: unknown
