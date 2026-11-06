@@ -28,9 +28,11 @@ verified, plus production hardening (observability and release tooling).
   (`SkillCatalog`), semantic content analysis (`analyzeSkillSemantics`).
 - **Observability:** structured redacting logger (`createLogger`) and metrics collector
   (`MetricsCollector`), wired into the plugin; `npm run verify` gate.
-- **Availability/classification hardening:** `classifyErrorSignals` now handles provider
-  error codes (`QUOTA_EXHAUSTED`, `RATE_LIMITED`, `AUTH_FAILED`, `MODEL_NOT_FOUND`, etc.),
+- **Availability/classification hardening:** `classifyErrorSignals` now handles provider error
+  codes (`QUOTA_EXHAUSTED`, `RATE_LIMITED`, `AUTH_FAILED`, `MODEL_NOT_FOUND`, etc.),
   `status`/`statusCode` aliases, and `isRetryable` fallback → `PROVIDER_UNAVAILABLE`.
+  Quota-exhaustion classification is unit-tested; real payload capture remains UNKNOWN
+  (live provider calls hang in this environment — see `docs/audits/AUDIT_2026-11-06_ERROR_VARIANTS.md`).
 
 ## Safety
 
@@ -44,7 +46,8 @@ verified, plus production hardening (observability and release tooling).
 - Mid-flight interruption: **PARTIAL** (unit/integration covered; real interrupted turn not captured).
 - Quota-exhaustion detection logic is unit-tested for quota-exhausted codes and
   `isRetryable` signals; real end-to-end quota-exhausted payload capture is
-  **UNKNOWN**.
+  **UNKNOWN** (live provider calls hang — see
+  `docs/audits/AUDIT_2026-11-06_ERROR_VARIANTS.md`).
 - Real structured `session.error` payload: **PARTIALLY VERIFIED** (one `UnknownError` payload captured;
   other provider variants not yet captured).
 - Content scanner is advisory; paraphrased attacks can evade it.
@@ -64,6 +67,7 @@ Result: **507/507 tests across 26 suites**, all green.
 - `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`
 - `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`
 - `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`
+- `docs/audits/AUDIT_2026-11-06_ERROR_VARIANTS.md`
 - `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`
 - `docs/audits/AUDIT_2026-11-06_LIVE_INTEGRATION_REVERIFY.md`
 - `docs/audits/AUDIT_2026-11-06_QUOTA_CAPTURE.md`
