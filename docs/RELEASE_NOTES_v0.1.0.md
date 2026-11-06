@@ -1,0 +1,71 @@
+# Release Notes - OpenCode AutoPilot v0.1.0
+
+> **Date:** 2026-11-06
+> **Tag:** `v0.1.0` (local)
+> **Tests:** 497/497 across 26 suites; typecheck, lint and build clean.
+
+## Summary
+
+OpenCode AutoPilot v0.1.0 delivers a free-only model discovery, ranking and
+fallback system for OpenCode, with a live plugin entry point, goal/task
+orchestration, and a Skill Manager. All core phases (0-3) are implemented and
+verified, plus production hardening (observability and release tooling).
+
+## Highlights
+
+- **Free-only model pipeline:** discovery (OpenCode Zen + OpenRouter), eligibility,
+  capability ranking, availability monitoring, fallback policy with real SDK session fork.
+- **Plugin:** reacts to `session.error` / `session.idle` / `chat.message`; checkpoint
+  persistence; opt-in auto-continue (refused for tool-using turns); goal tracking on by
+  default with read-only `autopilot_goal_status` tool.
+- **Goal orchestration:** task state machine, acceptance criteria, progress reports,
+  checkpoint + fork context retention, assistant evidence on turn completion.
+- **Skill Manager (Phase 3):** validated registry, read-only `SKILL.md` discovery with
+  atomic refresh, intent matching, compatibility checks, recommendation/activation split
+  with approval gate, usage/outcome/failure tracking, disable/rollback, credential
+  isolation, advisory pattern + semantic content scanner.
+- **Enhancements:** usage history persistence (`SkillUsageStore`), cache/freshness
+  (`SkillCatalog`), semantic content analysis (`analyzeSkillSemantics`).
+- **Observability:** structured redacting logger (`createLogger`) and metrics collector
+  (`MetricsCollector`), wired into the plugin; `npm run verify` gate.
+
+## Safety
+
+- FREE models only; never auto-selects paid models; unknown pricing is ineligible.
+- No credentials printed, copied into reports, or persisted.
+- No user config overwritten without backup; no OpenCode source modified.
+- No recovery claims beyond what integration tests support.
+
+## Known limitations (honest)
+
+- Mid-flight interruption: **PARTIAL** (unit/integration covered; real interrupted turn not captured).
+- Quota-exhaustion detection: **UNKNOWN** (no quota-exhausted payload captured on demand).
+- Real structured `session.error` payload: **PARTIALLY VERIFIED** (one `UnknownError` payload captured;
+  other provider variants not yet captured).
+- Content scanner is advisory; paraphrased attacks can evade it.
+
+## Verification
+
+```powershell
+npm run verify   # typecheck + lint + build + test
+```
+
+Result: **497/497 tests across 26 suites**, all green.
+
+## Live evidence
+
+- `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`
+- `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`
+- `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`
+- `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`
+- `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`
+- `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`
+- `docs/audits/AUDIT_2026-11-06_LIVE_INTEGRATION_REVERIFY.md`
+- `docs/audits/AUDIT_2026-11-06_QUOTA_CAPTURE.md`
+- `docs/audits/AUDIT_2026-11-06_MIDFLIGHT.md`
+
+## Upgrade notes
+
+- No database migrations; state is file-based under `.opencode-autopilot/`.
+- User config is never overwritten without backup (checkpoint-store pattern).
+- Tag is local only; push with `git push origin v0.1.0` once a remote is configured.
