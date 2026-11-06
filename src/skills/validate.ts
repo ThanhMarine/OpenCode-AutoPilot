@@ -12,7 +12,7 @@ import type {
 export const SKILL_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_SKILL_ID_LENGTH = 64;
 export const MAX_SKILL_NAME_LENGTH = 120;
-export const MAX_SKILL_DESCRIPTION_LENGTH = 600;
+export const MAX_SKILL_DESCRIPTION_LENGTH = 2000;
 
 const SOURCES: ReadonlySet<string> = new Set<SkillSource>([
   'global',

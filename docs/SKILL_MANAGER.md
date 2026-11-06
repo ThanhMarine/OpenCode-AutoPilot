@@ -1,8 +1,9 @@
 # Skill Manager (Phase 3)
 
-> Status: **in progress**. Registry + metadata validation landed 2026-11-06.
-> Discovery, matching, recommendation/activation, approvals, usage tracking and
-> disable/rollback controls are still pending.
+> Status: **in progress**. Registry + metadata validation landed 2026-11-06;
+> read-only disk discovery/refresh landed 2026-11-06. Matching, recommendation/
+> activation, approvals, usage tracking and disable/rollback controls are still
+> pending.
 
 ## 1. Principles
 
@@ -24,6 +25,7 @@ src/skills/
 ├── validate.ts   metadata validation + normalization
 ├── inventory.ts  verified 25-skill inventory (Phase 1.2 audit)
 ├── registry.ts   SkillRegistry and createVerifiedSkillRegistry()
+├── discovery.ts  read-only SKILL.md scan + atomic refresh
 └── index.ts      public exports
 ```
 
@@ -33,7 +35,7 @@ src/skills/
 
 - `id` — lowercase kebab-case, max 64 chars, unique;
 - `name` — max 120 chars;
-- `description` — max 600 chars, treated as untrusted prose;
+- `description` — max 2000 chars, treated as untrusted prose;
 - `categories` — subset of the ranking task categories (`coding`, `debugging`,
   `reasoning`, `tool-use`, `long-context`, `lightweight`); may be empty when the
   Phase 1.2 audit did not map the skill;
@@ -53,7 +55,7 @@ src/skills/
 | `invalid-shape` | not an object, or invalid `sizeBytes` |
 | `missing-id` / `invalid-id` | absent/blank id, uppercase, spaces, too long |
 | `missing-name` / `invalid-name` | absent/blank or over 120 chars |
-| `missing-description` / `description-too-long` | absent/blank or over 600 chars |
+| `missing-description` / `description-too-long` | absent/blank or over 2000 chars |
 | `unknown-category` | categories not an array or a category outside the set |
 | `invalid-dependency` | dependency not an object, unknown kind or missing name |
 | `unknown-source` / `unknown-runtime-state` | values outside their unions |
@@ -84,7 +86,31 @@ registry.clearErrors();
 malformed or duplicate record keeps the previous snapshot, so a partial scan can
 never corrupt the registry.
 
-## 6. Verified inventory
+## 6. Discovery and refresh
+
+`discoverSkills({ roots, categoryHints?, maxEntryBytes?, now? })` scans each
+root's immediate child directories:
+
+- only `<root>/<id>/SKILL.md` is opened; symlinks and non-directories are
+  skipped, and the entry file is capped at **256 KiB**;
+- the frontmatter parser reads only `name` and `description` (simple scalars,
+  quotes, `|` and `>` blocks); YAML anchors/tags/nesting are ignored, and no
+  value is evaluated;
+- records are built with `source` from the root, `runtimeState: 'unknown'`
+  (discovery cannot confirm host recognition), the real `entryFile` and
+  `sizeBytes`, and category hints from the verified inventory by id;
+- every record goes through `validateSkillMetadata`; invalid entries are
+  reported in `errors` and do not appear in `skills`;
+- results are sorted by id and roots are reported individually.
+
+`discoverAndRefresh(registry, options)` combines discovery with the registry's
+atomic `replaceAll`: valid skills replace the snapshot, missing skills disappear,
+and a duplicate id or any rejected record keeps the previous snapshot.
+
+Verified read-only against the real global skills root on 2026-11-06: **25
+skills, 0 errors**, no scripts executed (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
+
+## 7. Verified inventory
 
 `VERIFIED_SKILLS_INVENTORY` mirrors `docs/SKILLS_INVENTORY.md`: 25 skills, all
 metadata-only, all `recognized` at audit time. Documented dependencies are kept
@@ -98,12 +124,12 @@ Category assignments mirror the inventory's best-match table; five skills
 `performance-optimization`, `security-and-hardening`, `shipping-and-launch`)
 were not mapped by the audit and therefore have `categories: []`.
 
-## 7. Remaining work
+## 8. Remaining work
 
-- Disk discovery/refresh of `<root>/<id>/SKILL.md` (read-only; no execution).
 - Intent-to-skill matching and dependency/model/tool compatibility checks.
 - Recommendation separate from activation; approval for install/update/
   permission expansion/external execution.
 - Activation/outcome/failure tracking and disable/rollback controls.
 - Untrusted-instruction scanning of SKILL.md bodies (metadata validation exists;
   content scanning does not).
+- Freshness: no watcher or cache yet; discovery runs on demand.

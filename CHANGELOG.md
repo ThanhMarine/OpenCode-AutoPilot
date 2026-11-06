@@ -100,3 +100,10 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `register()` rejects duplicate ids and malformed records; `replaceAll()` is atomic (a refresh with any invalid or duplicate record keeps the previous snapshot); `list()` filters by category, source and search text.
 - Inventory keeps documented dependencies as metadata only (`chrome-devtools` MCP, attribution link); nothing is executed, imported or installed.
 - Tests: 33 in `tests/skills-registry.test.ts` → **332 total / 15 suites**. Docs: `docs/SKILL_MANAGER.md`; `Build_checklist.md` §7 item 1 marked verified.
+
+### Added - Phase 3 read-only skill discovery (2026-11-06)
+- `discoverSkills()` scans `<root>/<id>/SKILL.md` only, skips symlinks, caps entries at 256 KiB and parses `name`/`description` as data (no YAML eval, no script execution). Invalid entries are reported per path, results are sorted by id.
+- `discoverAndRefresh()` combines discovery with the registry's atomic snapshot: valid skills refresh, removed skills disappear, duplicates keep the previous snapshot.
+- Discovered records use the real entry path/size, `runtimeState: 'unknown'`, and category hints from the verified inventory by id.
+- Description cap raised from 600 to 2000 chars after the real root exposed an 880-char description; the scan then returned **25 skills / 0 errors** (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
+- Tests: 14 in `tests/skills-discovery.test.ts` → **346 total / 16 suites**.
