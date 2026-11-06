@@ -321,6 +321,79 @@ describe('SkillActivationManager', () => {
     expect(manager.get('missing')).toBeUndefined();
   });
 
+  it('rolls a disabled skill back to active without touching its history', () => {
+    const manager = makeManager();
+    const requested = manager.requestActivation({
+      skillId: 'idea-refine',
+      action: 'activate',
+      reason: 'chosen'
+    });
+    if (!requested.ok) throw new Error('request failed');
+    const activated = manager.activate(requested.record.id);
+    if (!activated.ok) throw new Error('activate failed');
+
+    const disabled = manager.disable(requested.record.id);
+    if (!disabled.ok) throw new Error('disable failed');
+    expect(disabled.record.disabledAt).toBe('2026-11-06T00:00:00.000Z');
+
+    const rolledBack = manager.rollback(requested.record.id);
+
+    expect(rolledBack.ok).toBe(true);
+    if (!rolledBack.ok) return;
+    expect(rolledBack.record.status).toBe('active');
+    expect(rolledBack.record.disabledAt).toBeUndefined();
+    expect(rolledBack.record.rolledBackAt).toBe('2026-11-06T00:00:00.000Z');
+    expect(rolledBack.record.activatedAt).toBe('2026-11-06T00:00:00.000Z');
+    expect(rolledBack.record.reason).toBe('chosen');
+  });
+
+  it('refuses rollback for missing or non-disabled records', () => {
+    const manager = makeManager();
+
+    const missing = manager.rollback('act_missing');
+    expect(missing.ok).toBe(false);
+    if (missing.ok) return;
+    expect(missing.error.code).toBe('not-found');
+
+    const requested = manager.requestActivation({
+      skillId: 'idea-refine',
+      action: 'activate'
+    });
+    if (!requested.ok) throw new Error('request failed');
+
+    const approved = manager.rollback(requested.record.id);
+    expect(approved.ok).toBe(false);
+    if (approved.ok) return;
+    expect(approved.error.code).toBe('invalid-transition');
+
+    expect(manager.activate(requested.record.id).ok).toBe(true);
+    expect(manager.disable(requested.record.id).ok).toBe(true);
+    expect(manager.rollback(requested.record.id).ok).toBe(true);
+
+    const twice = manager.rollback(requested.record.id);
+    expect(twice.ok).toBe(false);
+    if (twice.ok) return;
+    expect(twice.error.code).toBe('invalid-transition');
+  });
+
+  it('rolls back only the targeted record', () => {
+    const manager = makeManager();
+    const first = manager.requestActivation({ skillId: 'idea-refine', action: 'activate' });
+    const second = manager.requestActivation({
+      skillId: 'test-driven-development',
+      action: 'activate'
+    });
+    if (!first.ok || !second.ok) throw new Error('request failed');
+
+    manager.activate(first.record.id);
+    manager.activate(second.record.id);
+    manager.disable(first.record.id);
+    manager.rollback(first.record.id);
+
+    expect(manager.get(first.record.id)?.status).toBe('active');
+    expect(manager.get(second.record.id)?.status).toBe('active');
+  });
+
   it('runs the full recommend -> request -> approve -> activate -> disable flow', () => {
     const manager = makeManager();
     const recommended = manager.recommend({

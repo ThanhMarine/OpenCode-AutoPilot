@@ -129,3 +129,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - Per-skill summaries expose outcome counts, success rate (`null` without outcomes), duration totals/average, latest outcome and last error; `rankByReliability()` excludes skills without evidence instead of assuming reliability.
 - Free-form notes are capped at 500 chars and credential-shaped fragments are redacted before storage; the tracker is in-memory only and never installs or executes anything.
 - Tests: 30 in `tests/skills-usage.test.ts` → **419 total / 20 suites**. `Build_checklist.md` §7 item 7 marked verified.
+
+### Added - Phase 3 disable/rollback controls (2026-11-06)
+- `SkillActivationManager.rollback()` restores a `disabled` record to `active`, clears `disabledAt` and records `rolledBackAt`; missing and non-disabled records are refused.
+- Rollback is explicitly state-only: AutoPilot never installs skill content, so there is no file/content version to restore.
+- Tests: 3 added to `tests/skills-activation.test.ts` (22 there) → **422 total / 20 suites**. `Build_checklist.md` §7 item 9 marked verified.

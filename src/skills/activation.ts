@@ -107,6 +107,7 @@ export interface SkillActivationRecord {
   decisionNote?: string;
   activatedAt?: string;
   disabledAt?: string;
+  rolledBackAt?: string;
 }
 
 export type SkillActivationErrorCode =
@@ -301,6 +302,29 @@ export class SkillActivationManager {
     record.status = 'disabled';
     record.updatedAt = at;
     record.disabledAt = at;
+    return { ok: true, record: { ...record } };
+  }
+
+  /**
+   * Undo a disable: restore the record to `active`. This is a state rollback
+   * only — AutoPilot never installs skill content, so there is no file version
+   * to restore here.
+   */
+  rollback(id: string): SkillActivationResult {
+    const record = this.records.get(id);
+    if (!record) return fail('not-found', `Activation record not found: ${id}`);
+    if (record.status !== 'disabled') {
+      return fail(
+        'invalid-transition',
+        'Only a disabled skill can be rolled back; enable/disable is the only reversible transition.'
+      );
+    }
+
+    const at = this.now();
+    record.status = 'active';
+    record.updatedAt = at;
+    record.rolledBackAt = at;
+    delete record.disabledAt;
     return { ok: true, record: { ...record } };
   }
 

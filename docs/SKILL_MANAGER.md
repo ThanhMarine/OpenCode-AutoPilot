@@ -4,8 +4,8 @@
 > read-only disk discovery/refresh landed 2026-11-06; intent matching landed
 > 2026-11-06; dependency/model compatibility checks landed 2026-11-06;
 > recommendation/activation separation and the approval gate landed 2026-11-06;
-> activation/usage/outcome/failure tracking landed 2026-11-06.
-> Rollback is still pending; disable is implemented.
+> activation/usage/outcome/failure tracking landed 2026-11-06; disable and
+> state rollback landed 2026-11-06. Untrusted-body scanning is still pending.
 
 ## 1. Principles
 
@@ -186,7 +186,12 @@ recommended -> pending-approval -> approved -> active -> disabled
 - `decide()` accepts `approved`/`rejected` only for a pending record;
 - `activate()` only accepts an approved record — a raw recommendation and a
   pending/rejected record are refused with distinct error codes;
-- `disable()` is available for active records.
+- `disable()` deactivates an active record;
+- `rollback()` restores a disabled record to `active` and sets `rolledBackAt`.
+
+**Rollback scope:** AutoPilot never installs skill content, so rollback is a
+state rollback (undo a disable), not a file/content version restore. The next
+slice adds content scanning, not installation.
 
 `evaluateSkillActivation()` is the pure gate behind these rules and fails closed:
 high-impact actions without an explicit `approved` decision are never allowed.
@@ -217,7 +222,6 @@ provider.
 
 ## 12. Remaining work
 
-- Rollback (disable exists; restoring a previous version does not).
 - Untrusted-instruction scanning of SKILL.md bodies (metadata validation exists;
   content scanning does not).
 - Freshness: no watcher or cache yet; discovery runs on demand.
