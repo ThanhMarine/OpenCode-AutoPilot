@@ -241,6 +241,7 @@ export class PluginFallbackOrchestrator {
 
   private errorSignals(error: PluginError | undefined): {
     name?: string;
+    code?: string;
     statusCode?: number;
     message?: string;
     responseBody?: string;
@@ -250,6 +251,7 @@ export class PluginFallbackOrchestrator {
     if (!error) return {};
     return {
       name: error.name,
+      code: error.data?.code,
       statusCode: error.data?.statusCode,
       message: error.data?.message,
       responseBody: error.data?.responseBody,

@@ -21,6 +21,7 @@ export interface PluginModel {
 
 export interface PluginErrorData {
   message?: string;
+  code?: string;
   statusCode?: number;
   isRetryable?: boolean;
   responseHeaders?: Record<string, string>;

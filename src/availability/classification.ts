@@ -7,6 +7,7 @@ import type { AvailabilityState } from './states.js';
  */
 export interface ErrorSignals {
   name?: string;
+  code?: string;
   statusCode?: number;
   message?: string;
   responseBody?: string;
@@ -45,8 +46,9 @@ function readRetryAfterMs(headers: Record<string, string> | undefined): number |
   return undefined;
 }
 
-function textSignals(input: ErrorSignals): string {
-  return [input.message, input.responseBody, input.stdout, input.stderr]
+  function textSignals(input: ErrorSignals): string {
+  const parts = [input.name, input.code, input.message, input.responseBody, input.stdout, input.stderr];
+  return parts
     .filter((value): value is string => typeof value === 'string' && value.length > 0)
     .join(' ')
     .toLowerCase();

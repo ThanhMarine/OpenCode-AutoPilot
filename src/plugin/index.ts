@@ -187,7 +187,7 @@ export const AutoPilotPlugin: PluginFactory = async (
         return;
       }
       metrics.increment('errors.handled');
-      obsLogger.warn('session error handled', { type: event.type });
+      obsLogger.warn('session error handled', { type: event.type, properties: event.properties });
       await orchestrator.handleSessionError(event);
     },
     ...(goalTracker
