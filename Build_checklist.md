@@ -247,7 +247,7 @@ Define and implement explicit states, for example:
 - [x] Tests: 40 cases across creation, transitions, links, evidence, approvals, completion gate, report and store. → `tests/orchestration.test.ts` (VERIFIED)
 
 ### 6.2 Plugin/agent integration (in progress)
-- [ ] Expose goal/task operations through an OpenCode plugin tool or command.
+- [x] Expose goal/task operations through an OpenCode plugin tool or command. → read-only `autopilot_goal_status` tool (no args) formats `buildProgressReport`: task counts, task list with reasons, acceptance, pending approvals, next action; registered only when tracking is enabled; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Create/update goals from live session turns. → `chat.message` output text → `in_progress`; `session.idle` → completed; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Persist progress automatically on each fallback and on blocked/paused outcomes. → plugin entry wires `GoalTracker`; `tests/plugin.test.ts` goal-tracking cases (VERIFIED)
 - [x] Surface progress in the TUI. → `GoalTracker.progressMessage()` compact summary shown as a success toast on tracked turn completion; `tests/orchestration-tracker.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts` (VERIFIED)

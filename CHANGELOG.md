@@ -78,3 +78,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - `GoalTracker.completeTurn()` now reports whether a task was completed, and `progressMessage()` returns a compact completed/total summary with blocked/failed flags and the deterministic next action (null when no work is tracked).
 - `PluginFallbackOrchestrator` passes both through; the plugin entry shows a `success` toast titled "AutoPilot progress" only for tracked turn completions. Untracked idle events stay silent.
 - Tests: tracker 21 (+4), orchestrator goal tracking (+2), plugin entry 9 (+2) → **278 total / 14 suites**.
+
+### Added - Read-only goal status tool (2026-11-06)
+- New plugin tool `autopilot_goal_status` (no arguments): formats the current goal from `buildProgressReport` — task counts per state, task list with reasons/session ids, acceptance totals, pending approvals and next action. Pure read-only; never writes.
+- Tool is registered only when goal tracking is enabled (`trackGoals`); no `zod` dependency is required because `tool()` is identity and empty args is a valid shape.
+- Tests: plugin entry 13 (+4) → **282 total / 14 suites**.

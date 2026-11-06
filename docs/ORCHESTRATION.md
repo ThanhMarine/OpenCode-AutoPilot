@@ -153,6 +153,13 @@ The plugin entry point creates a `GoalTracker` under
 - goal tracking can be disabled with `trackGoals: false` or
   `AUTOPILOT_TRACK_GOALS=false`.
 
+The plugin also exposes a read-only tool, `autopilot_goal_status` (no
+arguments), that formats the current goal with `buildProgressReport`: task
+counts per state, acceptance totals, the task list with reasons and session
+ids, pending approval count and the deterministic next action. It reads
+`goalTracker.currentGoal` only and never writes. It is registered only when
+goal tracking is enabled.
+
 Recording is synchronous, file-backed and cannot alter model selection.
 
 Turn tracking was verified against a real `opencode run` session on 2026-11-03:
@@ -162,7 +169,6 @@ Turn tracking was verified against a real `opencode run` session on 2026-11-03:
 
 ## 10. Remaining work (honest)
 
-- Expose goals/tasks through an OpenCode plugin tool or command.
 - Record assistant evidence when a turn completes (`session.idle` carries only a
   session id; the text needs a message fetch).
 - Surface pending approvals in the TUI.

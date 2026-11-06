@@ -9,6 +9,8 @@ import { SessionRecovery } from '../fallback/recovery.js';
 import { SdkSessionForker } from '../fallback/forker.js';
 import { CheckpointStore } from '../state/checkpoint-store.js';
 import { createGoalTracker } from '../orchestration/tracker.js';
+import { buildProgressReport } from '../orchestration/goal.js';
+import type { GoalRecord } from '../orchestration/types.js';
 import { PluginFallbackOrchestrator } from './orchestrator.js';
 import type {
   PluginFactory,
@@ -41,6 +43,32 @@ async function discoverFreeCandidates(): Promise<NormalizedModel[]> {
   const models = await registry.discoverAll();
   const free = models.filter(model => freePolicy.evaluate(model).status === 'ELIGIBLE');
   return new CapabilityRanker({ category: 'coding' }).rank(free).map(entry => entry.model);
+}
+
+function formatGoalStatus(goal: GoalRecord): string {
+  const report = buildProgressReport(goal);
+  const lines: string[] = [
+    `Goal "${goal.objective}" (${goal.id}) — status: ${goal.status}`,
+    report.summary,
+    `Tasks: ${goal.tasks.length} total (${report.counts.completed} completed, ${report.counts.in_progress} in progress, ${report.counts.blocked} blocked, ${report.counts.failed} failed, ${report.counts.pending} pending)`,
+    `Acceptance: ${report.acceptance.passed}/${report.acceptance.total} passed (${report.acceptance.failed} failed, ${report.acceptance.pending} pending)`,
+    `Pending approvals: ${report.pendingApprovals}`,
+    'Tasks:'
+  ];
+
+  if (goal.tasks.length === 0) {
+    lines.push('  (none)');
+  } else {
+    for (const task of goal.tasks) {
+      const session = task.links.sessionId ? ` (session ${task.links.sessionId})` : '';
+      const reason = task.blockedReason ?? task.failureReason;
+      const reasonSuffix = reason ? `: ${reason}` : '';
+      lines.push(`  [${task.state}] ${task.title}${session}${reasonSuffix}`);
+    }
+  }
+
+  lines.push(`Next action: ${report.nextAction}`);
+  return lines.join('\n');
 }
 
 /**
@@ -149,6 +177,18 @@ export const AutoPilotPlugin: PluginFactory = async (
       }
       await orchestrator.handleSessionError(event);
     },
+    ...(goalTracker
+      ? {
+          tool: {
+            autopilot_goal_status: {
+              description:
+                'Read the AutoPilot goal status: task counts, blockers, next action and pending approvals. Read-only; does not change goal state.',
+              args: {},
+              execute: () => Promise.resolve(formatGoalStatus(goalTracker.currentGoal))
+            }
+          }
+        }
+      : {}),
     'chat.params': hookInput => {
       if (hookInput.model) {
         orchestrator.rememberModel(hookInput.sessionID, hookInput.model, hookInput.agent);

@@ -128,8 +128,33 @@ export interface PluginChatMessageOutput {
   parts?: Array<{ type: string; text?: string }>;
 }
 
+export interface PluginToolContext {
+  sessionID: string;
+  messageID: string;
+  agent: string;
+  directory: string;
+  worktree: string;
+  abort: AbortSignal;
+}
+
+export interface PluginToolResult {
+  title?: string;
+  output: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface PluginToolDefinition {
+  description: string;
+  args: Record<string, unknown>;
+  execute: (
+    args: Record<string, unknown>,
+    context: PluginToolContext
+  ) => Promise<string | PluginToolResult>;
+}
+
 export interface PluginHooks {
   event?: (input: { event: PluginEvent }) => Promise<void>;
+  tool?: Record<string, PluginToolDefinition>;
   'chat.params'?: (input: {
     sessionID: string;
     agent?: string;

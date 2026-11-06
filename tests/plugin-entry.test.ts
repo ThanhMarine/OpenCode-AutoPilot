@@ -161,4 +161,86 @@ describe('AutoPilotPlugin entry point', () => {
     };
     expect(parsed.goals[0]?.tasks).toEqual([]);
   });
+
+  it('registers a read-only goal status tool', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), {});
+
+    const tool = hooks.tool?.['autopilot_goal_status'];
+    expect(tool).toBeDefined();
+    expect(tool?.description).toContain('Read-only');
+    expect(tool?.args).toEqual({});
+    expect(typeof tool?.execute).toBe('function');
+  });
+
+  it('reports goal status through the tool without mutating state', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    const beforeExecute = readFileSync(goalsFile, 'utf8');
+
+    const tool = hooks.tool?.['autopilot_goal_status'];
+    const output = await tool?.execute(
+      {},
+      {
+        sessionID: 'ses_1',
+        messageID: 'msg_user_1',
+        agent: 'build',
+        directory: tempDir,
+        worktree: tempDir,
+        abort: new AbortController().signal
+      }
+    );
+
+    const text = typeof output === 'string' ? output : output?.output;
+    expect(text).toContain('fix the failing build');
+    expect(text).toContain('[in_progress]');
+    expect(text).toContain('Next action:');
+    expect(text).toContain('Pending approvals:');
+    expect(readFileSync(goalsFile, 'utf8')).toBe(beforeExecute);
+  });
+
+  it('reflects completed work after the turn goes idle', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), {});
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    const tool = hooks.tool?.['autopilot_goal_status'];
+    const output = await tool?.execute(
+      {},
+      {
+        sessionID: 'ses_1',
+        messageID: 'msg_user_1',
+        agent: 'build',
+        directory: tempDir,
+        worktree: tempDir,
+        abort: new AbortController().signal
+      }
+    );
+
+    const text = typeof output === 'string' ? output : output?.output;
+    expect(text).toContain('1/1 tasks completed');
+    expect(text).toContain('[completed]');
+  });
+
+  it('does not register the goal status tool when tracking is disabled', async () => {
+    const hooks = await AutoPilotPlugin(fakeInput(), { trackGoals: false });
+
+    expect(hooks.tool).toBeUndefined();
+  });
 });
