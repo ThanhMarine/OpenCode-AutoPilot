@@ -10,3 +10,4 @@ export * from './usage.js';
 export * from './usage-store.js';
 export * from './redact.js';
 export * from './scanner.js';
+export * from './catalog.js';
