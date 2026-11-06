@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phases 0, 1, 1.2, 2 and 3-core implemented — free-only model discovery/ranking/fallback/recovery, the live plugin entry point, goal/task orchestration and the Skill Manager (registry, discovery, matching, compatibility, approval-gated activation, usage tracking, rollback and untrusted-content scanning) - **444 tests** plus live verification on 2026-11-02/03/06 (real SDK session fork, `opencode serve` orchestration, plugin auto-load, live turn tracking, real 25-skill root discovery and content scan).  
+> **Project status:** Phases 0, 1, 1.2, 2 and 3-core implemented — free-only model discovery/ranking/fallback/recovery, the live plugin entry point, goal/task orchestration and the Skill Manager (registry, discovery, matching, compatibility, approval-gated activation, usage tracking, rollback and untrusted-content scanning) - **487 tests** plus live verification on 2026-11-02/03/06 (real SDK session fork, `opencode serve` orchestration, plugin auto-load, live turn tracking, real 25-skill root discovery and content scan). Enhancements completed: usage persistence, cache/freshness, semantic content analysis.  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -146,7 +146,7 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 
 ### Immediate next action
 
-Phases 0, 1, 1.2, 2 and 3 are complete. Phase 3 core is implemented and real-root verified: 25 skills discovered with 0 errors and 0 high-risk content findings (`docs/SKILL_MANAGER.md`, `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`). Remaining work is enhancement-only: watcher/cache freshness, usage persistence and semantic content analysis; no next phase is approved. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
+Phases 0, 1, 1.2, 2 and 3 are complete. Phase 3 core is implemented and real-root verified: 25 skills discovered with 0 errors and 0 high-risk content findings (`docs/SKILL_MANAGER.md`, `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`). Remaining work is enhancement-only: all three planned enhancements (usage persistence, cache/freshness, semantic analysis) are implemented; Phase 1 caveats remain (mid-flight interruption PARTIAL; quota-exhaustion detection and a captured real structured `session.error` payload UNKNOWN). No next phase is approved. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
 
 ### Using the plugin
 

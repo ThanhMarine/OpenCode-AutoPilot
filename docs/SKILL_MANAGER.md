@@ -6,7 +6,7 @@
 > recommendation/activation separation and the approval gate landed 2026-11-06;
 > activation/usage/outcome/failure tracking landed 2026-11-06; disable and
 > state rollback landed 2026-11-06; untrusted-content scanning landed
-> 2026-11-06. Remaining work is enhancement-only (freshness, persistence).
+> 2026-11-06. Remaining work is enhancement-only (closed 2026-11-06: freshness, persistence, semantic analysis).
 
 ## 1. Principles
 
@@ -250,7 +250,12 @@ Skills never receive provider credentials.
 
 ## 13. Remaining work
 
-- Freshness: no watcher or cache yet; discovery and scanning run on demand.
-- Persistence for usage history (currently in-memory, per process).
-- The content scanner is pattern-based and advisory; it is not a semantic
-  sandbox, and paraphrased attacks can evade it.
+- The three enhancement items (watcher/cache freshness, usage persistence, semantic
+  content analysis) are now implemented: `src/skills/catalog.ts` (SkillCatalog),
+  `src/skills/usage-store.ts` (SkillUsageStore) and `src/skills/semantic.ts`.
+- The content scanner remains advisory: it is not a sandbox, and paraphrased
+  attacks can still evade it. Pattern + semantic heuristics reduce but do not
+  eliminate that risk.
+- Phase 1 caveats remain open: mid-flight interruption is PARTIAL;
+  quota-exhaustion detection and a captured real structured `session.error`
+  payload are UNKNOWN (see `docs/audits/AUDIT_2026-11-06_LIVE_INTEGRATION_REVERIFY.md`).
