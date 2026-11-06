@@ -250,7 +250,8 @@ Define and implement explicit states, for example:
 - [ ] Expose goal/task operations through an OpenCode plugin tool or command.
 - [x] Create/update goals from live session turns. → `chat.message` output text → `in_progress`; `session.idle` → completed; `tests/plugin-entry.test.ts` (VERIFIED)
 - [x] Persist progress automatically on each fallback and on blocked/paused outcomes. → plugin entry wires `GoalTracker`; `tests/plugin.test.ts` goal-tracking cases (VERIFIED)
-- [ ] Surface approvals and progress in the TUI.
+- [x] Surface progress in the TUI. → `GoalTracker.progressMessage()` compact summary shown as a success toast on tracked turn completion; `tests/orchestration-tracker.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts` (VERIFIED)
+- [ ] Surface pending approvals in the TUI.
 - [x] Integration-test goal tracking against a live plugin session. → real `opencode run` with the built plugin: `chat.message` → `in_progress`, `session.idle` → `completed`, real session/message ids linked; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md` (VERIFIED)
 
 **Gate:** Phase 2 is not complete until the integration items above are implemented and tested. Phase 3 remains out of scope until then.

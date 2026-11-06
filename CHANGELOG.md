@@ -73,3 +73,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - Tests: tracker 17, plugin entry 7 → **270 total / 14 suites**.
 - **Verified live:** the built plugin ran inside a real `opencode run` session; `chat.message` created an `in_progress` task titled from the prompt and `session.idle` completed it with real session/message ids linked. Evidence: `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`.
 - **Defect found and fixed in the dev verifier:** `opencode run` never exits while stdin is a pipe; the script now spawns with `stdio: ['ignore', 'pipe', 'pipe']`.
+
+### Added - Goal progress toast (2026-11-05)
+- `GoalTracker.completeTurn()` now reports whether a task was completed, and `progressMessage()` returns a compact completed/total summary with blocked/failed flags and the deterministic next action (null when no work is tracked).
+- `PluginFallbackOrchestrator` passes both through; the plugin entry shows a `success` toast titled "AutoPilot progress" only for tracked turn completions. Untracked idle events stay silent.
+- Tests: tracker 21 (+4), orchestrator goal tracking (+2), plugin entry 9 (+2) → **278 total / 14 suites**.

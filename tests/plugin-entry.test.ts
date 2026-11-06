@@ -108,6 +108,42 @@ describe('AutoPilotPlugin entry point', () => {
     expect(afterIdle.goals[0]?.tasks[0]?.state).toBe('completed');
   });
 
+  it('shows a progress toast when a tracked turn completes', async () => {
+    const input = fakeInput();
+    const hooks = await AutoPilotPlugin(input, {});
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    expect(input.client.tui?.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          title: 'AutoPilot progress',
+          variant: 'success',
+          message: expect.stringContaining('1/1 tasks completed')
+        })
+      })
+    );
+  });
+
+  it('does not show a progress toast for an untracked session idle event', async () => {
+    const input = fakeInput();
+    const hooks = await AutoPilotPlugin(input, {});
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_untracked' } } });
+
+    expect(input.client.tui?.showToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ title: 'AutoPilot progress' }) })
+    );
+  });
+
   it('does not record assistant-role chat messages as user requests', async () => {
     const hooks = await AutoPilotPlugin(fakeInput(), {});
     const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');

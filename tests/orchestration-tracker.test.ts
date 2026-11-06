@@ -175,6 +175,45 @@ describe('recordRequest and completeTurn', () => {
     expect(task?.state).toBe('blocked');
     expect(task?.evidence).toHaveLength(0);
   });
+
+  it('returns true only when a task was actually completed', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(tracker.completeTurn({ sessionId: 'ses_missing' })).toBe(false);
+
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'work', messageId: 'msg_1' });
+    expect(tracker.completeTurn({ sessionId: 'ses_1' })).toBe(true);
+    expect(tracker.completeTurn({ sessionId: 'ses_1' })).toBe(false);
+  });
+});
+
+describe('progressMessage', () => {
+  it('returns null when there is no tracked work', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(tracker.progressMessage()).toBeNull();
+  });
+
+  it('summarizes completed work and the next action', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'do it', messageId: 'msg_1' });
+    tracker.completeTurn({ sessionId: 'ses_1' });
+
+    const message = tracker.progressMessage();
+    expect(message).toContain('1/1 tasks completed');
+    expect(message).toContain('Next:');
+  });
+
+  it('flags blocked and failed work', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.recordRequest({ sessionId: 'ses_1', text: 'a', messageId: 'msg_a' });
+    tracker.recordRequest({ sessionId: 'ses_2', text: 'b', messageId: 'msg_b' });
+    tracker.recordFailure({ sessionId: 'ses_1', reason: 'no free model', type: 'blocked' });
+    tracker.recordFailure({ sessionId: 'ses_2', reason: 'tool crashed', type: 'failed' });
+
+    const message = tracker.progressMessage();
+    expect(message).toContain('0/2 tasks completed');
+    expect(message).toContain('1 blocked');
+    expect(message).toContain('1 failed');
+  });
 });
 
 describe('recordFailure', () => {

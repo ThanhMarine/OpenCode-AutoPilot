@@ -139,7 +139,12 @@ export const AutoPilotPlugin: PluginFactory = async (
     event: async ({ event }) => {
       if (event.type === 'session.idle') {
         const sessionID = event.properties?.sessionID;
-        if (sessionID) orchestrator.completeTurn(sessionID);
+        if (sessionID && orchestrator.completeTurn(sessionID)) {
+          const progress = orchestrator.progressMessage();
+          if (progress) {
+            await notify(progress, 'success', 'AutoPilot progress');
+          }
+        }
         return;
       }
       await orchestrator.handleSessionError(event);

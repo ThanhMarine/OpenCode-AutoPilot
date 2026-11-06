@@ -142,7 +142,10 @@ The plugin entry point creates a `GoalTracker` under
 
 - `chat.message` (user role) → records an `in_progress` task titled from the
   message text and linked to the session/message id;
-- `session.idle` → completes matching `in_progress` tasks (never blocked tasks);
+- `session.idle` → completes matching `in_progress` tasks (never blocked tasks)
+  and shows a one-line `GoalTracker.progressMessage()` toast (completed/total,
+  blocked/failed counts, next action); idle events for untracked sessions are
+  silent;
 - `session.error` → fallback: records a completed task linking the source
   session, forked session and forked model;
 - `session.error` → cooldown/pause: marks the matching session task `blocked`
@@ -162,4 +165,4 @@ Turn tracking was verified against a real `opencode run` session on 2026-11-03:
 - Expose goals/tasks through an OpenCode plugin tool or command.
 - Record assistant evidence when a turn completes (`session.idle` carries only a
   session id; the text needs a message fetch).
-- Surface approvals and progress in the TUI.
+- Surface pending approvals in the TUI.

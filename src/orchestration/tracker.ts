@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { GoalStore } from './store.js';
-import { createGoal, completeGoal } from './goal.js';
+import { createGoal, completeGoal, buildProgressReport } from './goal.js';
 import type {
   GoalRecord,
   ExecutionEvidence,
@@ -55,10 +55,12 @@ export interface GoalTracker {
   store: GoalStore;
   currentGoal: GoalRecord;
   recordRequest: (ctx: RequestContext) => void;
-  completeTurn: (ctx: TurnCompletionContext) => void;
+  completeTurn: (ctx: TurnCompletionContext) => boolean;
   recordTurn: (ctx: TurnContext) => void;
   recordFallback: (ctx: FallbackContext) => void;
   recordFailure: (ctx: { sessionId: string; reason: string; type: 'blocked' | 'failed' }) => void;
+  /** Compact one-line progress for toasts; null when there is no tracked work. */
+  progressMessage: () => string | null;
   completeGoal: (at?: string) => void;
 }
 
@@ -128,8 +130,8 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     store.save(currentGoal);
   }
 
-  function completeTurn(ctx: TurnCompletionContext): void {
-    if (!currentGoal || currentGoal.status !== 'active') return;
+  function completeTurn(ctx: TurnCompletionContext): boolean {
+    if (!currentGoal || currentGoal.status !== 'active') return false;
     const now = new Date().toISOString();
     let changed = false;
 
@@ -155,6 +157,21 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
       currentGoal.updatedAt = now;
       store.save(currentGoal);
     }
+    return changed;
+  }
+
+  function progressMessage(): string | null {
+    if (!currentGoal || currentGoal.tasks.length === 0) return null;
+    const report = buildProgressReport(currentGoal);
+    const parts = [
+      `${report.counts.completed}/${currentGoal.tasks.length} tasks completed`
+    ];
+    if (report.counts.blocked > 0) parts.push(`${report.counts.blocked} blocked`);
+    if (report.counts.failed > 0) parts.push(`${report.counts.failed} failed`);
+
+    const next = report.nextAction.trim();
+    const nextShort = next.length > 100 ? `${next.slice(0, 97)}...` : next;
+    return `${parts.join(', ')}. Next: ${nextShort}`;
   }
 
   function recordTurn(ctx: TurnContext): void {
@@ -271,6 +288,7 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     recordTurn,
     recordFallback,
     recordFailure,
+    progressMessage,
     completeGoal: completeGoalFn
   };
 }

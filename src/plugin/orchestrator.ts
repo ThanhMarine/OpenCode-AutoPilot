@@ -423,9 +423,14 @@ export class PluginFallbackOrchestrator {
     this.goalTracker.recordRequest({ sessionId, text, messageId });
   }
 
-  completeTurn(sessionId: string, assistantText?: string): void {
-    if (!this.goalTracker) return;
-    this.goalTracker.completeTurn({ sessionId, assistantText });
+  completeTurn(sessionId: string, assistantText?: string): boolean {
+    if (!this.goalTracker) return false;
+    return this.goalTracker.completeTurn({ sessionId, assistantText });
+  }
+
+  progressMessage(): string | null {
+    if (!this.goalTracker) return null;
+    return this.goalTracker.progressMessage();
   }
 
   recordTurn(sessionId: string, userText?: string, assistantText?: string, toolParts?: boolean, evidence?: ExecutionEvidence): void {

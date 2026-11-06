@@ -308,4 +308,21 @@ describe('PluginFallbackOrchestrator — goal tracking', () => {
     expect(outcome.action).toBe('FALLBACK');
     expect(harness.goalTracker).toBeUndefined();
   });
+
+  it('completes a turn and exposes the progress summary', () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker });
+
+    harness.orchestrator.recordRequest('ses_1', 'fix the build', 'msg_1');
+    expect(harness.orchestrator.completeTurn('ses_1')).toBe(true);
+    expect(harness.orchestrator.completeTurn('ses_1')).toBe(false);
+    expect(harness.orchestrator.progressMessage()).toContain('1/1 tasks completed');
+  });
+
+  it('returns no progress summary when goal tracking is not configured', () => {
+    const harness = makeHarness();
+
+    expect(harness.orchestrator.completeTurn('ses_1')).toBe(false);
+    expect(harness.orchestrator.progressMessage()).toBeNull();
+  });
 });
