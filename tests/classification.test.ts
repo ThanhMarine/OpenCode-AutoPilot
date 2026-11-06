@@ -84,8 +84,11 @@ describe('classifyErrorSignals — text fallback', () => {
     expect(result.state).toBe('QUOTA_EXHAUSTED');
   });
 
-  it('returns UNKNOWN for an unrecognized message', () => {
-    const result = classifyErrorSignals({ message: 'something odd happened' });
+  it('classifies the captured real session.error payload as UNKNOWN', () => {
+    const result = classifyErrorSignals({
+      name: 'UnknownError',
+      message: 'Unexpected server error. Check server logs for details.'
+    });
     expect(result.state).toBe('UNKNOWN');
   });
 });
