@@ -1,9 +1,9 @@
 # Skill Manager (Phase 3)
 
 > Status: **in progress**. Registry + metadata validation landed 2026-11-06;
-> read-only disk discovery/refresh landed 2026-11-06. Matching, recommendation/
-> activation, approvals, usage tracking and disable/rollback controls are still
-> pending.
+> read-only disk discovery/refresh landed 2026-11-06; intent matching landed
+> 2026-11-06. Compatibility checks, recommendation/activation separation,
+> approvals, usage tracking and disable/rollback controls are still pending.
 
 ## 1. Principles
 
@@ -26,6 +26,7 @@ src/skills/
 ├── inventory.ts  verified 25-skill inventory (Phase 1.2 audit)
 ├── registry.ts   SkillRegistry and createVerifiedSkillRegistry()
 ├── discovery.ts  read-only SKILL.md scan + atomic refresh
+├── matcher.ts    intent-to-skill recommendation (no activation)
 └── index.ts      public exports
 ```
 
@@ -124,9 +125,29 @@ Category assignments mirror the inventory's best-match table; five skills
 `performance-optimization`, `security-and-hardening`, `shipping-and-launch`)
 were not mapped by the audit and therefore have `categories: []`.
 
-## 8. Remaining work
+## 8. Intent matching
 
-- Intent-to-skill matching and dependency/model/tool compatibility checks.
+`matchSkills(registry, { intent, category?, limit?, minScore? })` (alias
+`recommendSkills`) ranks registered skills for a task description:
+
+- intent text is lowercased, split on non-alphanumerics, stopwords removed,
+  light stemming applied (`tests → test`, `debugging → debug`,
+  `planning → plan`) and terms are de-duplicated;
+- an id match scores 3, a name match 2 and a description match 1; description
+  prose does not double-count a term already found in the id/name;
+- a matching `category` adds 6;
+- a capped focus bonus prefers a skill that matches a larger fraction of its own
+  vocabulary, so a focused skill outranks a broad one with the same term;
+- results sort by score, then by id, and are capped by `limit` (default 5) and
+  filtered by `minScore` (default 1).
+
+It is **recommendation only**: the function reads the registry and returns
+matches with their `reasons`; it never activates a skill, changes goal state or
+installs anything. Empty intent without a category returns `[]`.
+
+## 9. Remaining work
+
+- Dependency/model/tool compatibility checks for recommended skills.
 - Recommendation separate from activation; approval for install/update/
   permission expansion/external execution.
 - Activation/outcome/failure tracking and disable/rollback controls.

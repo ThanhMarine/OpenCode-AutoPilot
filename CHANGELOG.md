@@ -107,3 +107,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - Discovered records use the real entry path/size, `runtimeState: 'unknown'`, and category hints from the verified inventory by id.
 - Description cap raised from 600 to 2000 chars after the real root exposed an 880-char description; the scan then returned **25 skills / 0 errors** (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
 - Tests: 14 in `tests/skills-discovery.test.ts` → **346 total / 16 suites**.
+
+### Added - Phase 3 intent-to-skill matching (2026-11-06)
+- `matchSkills()`/`recommendSkills()` in `src/skills/matcher.ts`: deterministic token scoring with light stemming, stopword removal, id/name/description weights, optional category boost and a capped focus bonus; ties break by skill id.
+- Recommendation only: the matcher reads the registry and explains each score, but never activates, installs or mutates anything.
+- Tests: 13 in `tests/skills-matcher.test.ts` → **359 total / 17 suites**.

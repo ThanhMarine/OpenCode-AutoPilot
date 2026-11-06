@@ -263,7 +263,7 @@ Define and implement explicit states, for example:
 
 - [x] Build a registry from the verified Skills inventory. → `src/skills/` (`SkillRegistry`, `createVerifiedSkillRegistry`, `VERIFIED_SKILLS_INVENTORY` with 25 skills); deterministic listing, atomic `replaceAll`, duplicate rejection; `tests/skills-registry.test.ts` (VERIFIED)
 - [x] Discover and refresh Skills without executing their contents. → `discoverSkills` scans `<root>/<id>/SKILL.md` only (symlinks skipped, 256 KiB cap), parses frontmatter as data, reports invalid entries, sorts by id; `discoverAndRefresh` uses the registry's atomic snapshot; real global root scan 25 skills / 0 errors (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `tests/skills-discovery.test.ts`) (VERIFIED)
-- [ ] Match task intent to Skill capabilities.
+- [x] Match task intent to Skill capabilities. → `matchSkills`/`recommendSkills` in `src/skills/matcher.ts`: deterministic stemmed token scoring (id 3 / name 2 / description 1), category boost, focus bonus, limit/minScore, sorted by score then id; recommendation only (`tests/skills-matcher.test.ts`) (VERIFIED)
 - [ ] Check dependencies and model/tool compatibility.
 - [ ] Separate recommendation from activation.
 - [ ] Require approval for installation, update, permission expansion or external execution.
@@ -278,7 +278,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 346/346 across 16 suites (VERIFIED)
+- [x] Unit tests pass. → 359/359 across 17 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
@@ -358,7 +358,7 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **COMPLETE — core, integration and live verification 2026-11-06** | 299 tests; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
-| Phase 3 | Skill Manager | **IN PROGRESS — registry, validation and read-only discovery 2026-11-06** | 47 tests; `src/skills/`, `tests/skills-registry.test.ts`, `tests/skills-discovery.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md` |
+| Phase 3 | Skill Manager | **IN PROGRESS — registry, validation, discovery and intent matching 2026-11-06** | 60 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md` |
 
 ### Immediate next action
-Phases 0, 1, 1.2 and 2 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) now has a validated 25-skill registry and read-only `SKILL.md` discovery/atomic refresh (`src/skills/`, 47 tests; **346 total**; real global root scan 25 skills / 0 errors). Next Phase 3 item: intent-to-skill matching plus dependency/model/tool compatibility checks. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
+Phases 0, 1, 1.2 and 2 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06). Phase 3 (Skill Manager) now has a validated registry, read-only `SKILL.md` discovery/atomic refresh and recommendation-only intent matching (`src/skills/`, 60 tests; **359 total**; real global root scan 25 skills / 0 errors). Next Phase 3 item: dependency/model/tool compatibility checks for recommended skills. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection and a captured real structured `session.error` payload are **UNKNOWN**.
