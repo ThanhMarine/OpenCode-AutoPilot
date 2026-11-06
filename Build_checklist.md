@@ -2,7 +2,7 @@
 
 > **Project root:** `H:\OpenCode-AutoPilot`  
 > **Document type:** Implementation, verification and release checklist  
-> **Status:** Working baseline — update evidence and status as each task is completed  
+> **Status:** Working baseline - Phases 0-3 core implemented 2026-11-06 (444 tests); update evidence as each enhancement lands  
 > **Rule:** Do not mark an item complete without a reproducible check or an evidence reference.
 
 ---
@@ -272,6 +272,12 @@ Define and implement explicit states, for example:
 - [x] Provide disable/rollback controls. → `disable()` deactivates active records; `rollback()` restores a disabled record to active and sets `rolledBackAt`; rollback is state-only (AutoPilot never installs content, so there is no file version to restore) (`tests/skills-activation.test.ts`) (VERIFIED)
 - [x] Test duplicate IDs, malformed metadata and untrusted Skill instructions. → duplicate IDs and malformed metadata in `tests/skills-registry.test.ts`; untrusted body patterns in `tests/skills-scanner.test.ts` (instruction override, approval bypass, permission escalation, code execution, secrets, exfiltration); real-root scan 25 skills / 4 defensive-context findings / 0 high (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`) (VERIFIED)
 
+**Phase 3 gate evidence (2026-11-06):**
+- `npx tsc --noEmit` → 0 errors; `npm run lint` clean; `npm run build` clean; `npm test` → **444/444 across 21 suites**.
+- Real global root: **25 skills / 0 discovery errors** (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
+- Content scan: 21 clean, 1 low, 3 medium, **0 high**; all flagged matches reviewed as prohibitions/examples (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
+- Remaining enhancements (not blockers): watcher/cache freshness, usage persistence, semantic content analysis.
+
 ---
 
 ## 8. Quality, security and operational checks
@@ -357,7 +363,7 @@ Update this table after each work session. Do not infer completion from a plan o
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
-| Phase 2 | Goal and task orchestration | **COMPLETE — core, integration and live verification 2026-11-06** | 299 tests; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
+| Phase 2 | Goal and task orchestration | **COMPLETE - core, integration and live verification 2026-11-06** | 299 tests at completion; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
 | Phase 3 | Skill Manager | **CORE COMPLETE — 2026-11-06** | 145 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`; remaining enhancements: watcher/cache freshness, usage persistence |
 
 ### Immediate next action
