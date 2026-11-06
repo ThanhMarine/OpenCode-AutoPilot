@@ -276,7 +276,7 @@ Define and implement explicit states, for example:
 - `npx tsc --noEmit` → 0 errors; `npm run lint` clean; `npm run build` clean; `npm test` → **473/473 across 22 suites**.
 - Real global root: **25 skills / 0 discovery errors** (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
 - Content scan: 21 clean, 1 low, 3 medium, **0 high**; all flagged matches reviewed as prohibitions/examples (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
-- Remaining enhancements (not blockers): semantic content analysis.
+- Remaining enhancements (not blockers): none.
 
 ---
 
@@ -284,7 +284,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 480/480 across 23 suites (VERIFIED)
+- [x] Unit tests pass. → 487/487 across 24 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
