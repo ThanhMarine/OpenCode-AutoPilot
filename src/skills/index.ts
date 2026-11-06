@@ -7,5 +7,6 @@ export * from './matcher.js';
 export * from './compatibility.js';
 export * from './activation.js';
 export * from './usage.js';
+export * from './usage-store.js';
 export * from './redact.js';
 export * from './scanner.js';

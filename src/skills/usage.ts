@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MAX_SKILL_ID_LENGTH, SKILL_ID_PATTERN } from './validate.js';
-import { redactSensitiveText } from './redact.js';
+import { redactSensitiveText, containsSensitiveText } from './redact.js';
 
 export { redactSensitiveText } from './redact.js';
 
@@ -99,6 +99,17 @@ export interface SkillUsageTrackerOptions {
   idFactory?: () => string;
 }
 
+export interface SkillUsageRestoreResult {
+  restored: number;
+  rejected: number;
+  /** First few rejection reasons; never includes credential values. */
+  reasons?: string[];
+}
+
+export type PersistedSkillUsageEventResult =
+  | { ok: true; event: SkillUsageEvent }
+  | { ok: false; reason: string };
+
 export const MAX_USAGE_NOTE_LENGTH = 500;
 export const MAX_USAGE_REFERENCE_LENGTH = 120;
 export const MAX_USAGE_ERROR_CODE_LENGTH = 80;
@@ -142,6 +153,15 @@ function normalizeReference(
       error: {
         code: 'invalid-reference',
         message: `Reference exceeds ${MAX_USAGE_REFERENCE_LENGTH} chars`
+      }
+    };
+  }
+  if (containsSensitiveText(trimmed)) {
+    return {
+      ok: false,
+      error: {
+        code: 'invalid-reference',
+        message: 'Reference looks like a credential'
       }
     };
   }
@@ -213,6 +233,117 @@ function normalizeBase(
       ...(taskId.value ? { taskId: taskId.value } : {}),
       ...(sessionId.value ? { sessionId: sessionId.value } : {}),
       ...(note ? { note } : {})
+    }
+  };
+}
+
+/**
+ * Validate and normalize one event loaded from disk. IDs and timestamps are
+ * preserved (unlike live recording); notes are redacted again because the file
+ * is untrusted input.
+ */
+export function normalizePersistedSkillUsageEvent(
+  input: unknown
+): PersistedSkillUsageEventResult {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, reason: 'Event must be an object' };
+  }
+  const record = input as Record<string, unknown>;
+
+  const rawId = record['id'];
+  if (
+    typeof rawId !== 'string' ||
+    rawId.trim().length === 0 ||
+    rawId.trim().length > MAX_USAGE_REFERENCE_LENGTH
+  ) {
+    return { ok: false, reason: 'Event id is missing or invalid' };
+  }
+  if (containsSensitiveText(rawId)) {
+    return { ok: false, reason: 'Event id looks like a credential' };
+  }
+
+  const rawAt = record['at'];
+  if (typeof rawAt !== 'string' || Number.isNaN(Date.parse(rawAt))) {
+    return { ok: false, reason: 'Event timestamp is missing or invalid' };
+  }
+
+  const rawKind = record['kind'];
+  if (typeof rawKind !== 'string' || !EVENT_KINDS.has(rawKind)) {
+    return { ok: false, reason: `Unknown event kind: ${String(rawKind)}` };
+  }
+  const kind = rawKind as SkillUsageEventKind;
+
+  const base = normalizeBase(record as unknown as SkillEventInput);
+  if (!base.ok) return { ok: false, reason: base.error.message };
+
+  let outcome: SkillOutcome | undefined;
+  if (record['outcome'] !== undefined) {
+    const rawOutcome = record['outcome'];
+    if (typeof rawOutcome !== 'string' || !OUTCOMES.has(rawOutcome)) {
+      return { ok: false, reason: `Unknown outcome: ${String(rawOutcome)}` };
+    }
+    outcome = rawOutcome as SkillOutcome;
+  }
+
+  let errorCode: string | undefined;
+  if (record['errorCode'] !== undefined) {
+    const rawErrorCode = record['errorCode'];
+    if (
+      typeof rawErrorCode !== 'string' ||
+      rawErrorCode.trim().length === 0 ||
+      rawErrorCode.trim().length > MAX_USAGE_ERROR_CODE_LENGTH
+    ) {
+      return { ok: false, reason: 'Event errorCode is invalid' };
+    }
+    errorCode = rawErrorCode.trim();
+  }
+
+  let durationMs: number | undefined;
+  if (record['durationMs'] !== undefined) {
+    const rawDuration = record['durationMs'];
+    if (
+      typeof rawDuration !== 'number' ||
+      !Number.isFinite(rawDuration) ||
+      rawDuration < 0
+    ) {
+      return { ok: false, reason: 'Event durationMs is invalid' };
+    }
+    durationMs = rawDuration;
+  }
+
+  if (kind === 'activation') {
+    if (outcome !== undefined || errorCode !== undefined || durationMs !== undefined) {
+      return { ok: false, reason: 'Activation events cannot carry outcome/duration' };
+    }
+  } else if (kind === 'usage') {
+    if (outcome !== undefined || errorCode !== undefined) {
+      return { ok: false, reason: 'Usage events cannot carry outcome/errorCode' };
+    }
+  } else if (kind === 'outcome') {
+    if (!outcome) return { ok: false, reason: 'Outcome events require an outcome' };
+    if (errorCode !== undefined || durationMs !== undefined) {
+      return { ok: false, reason: 'Outcome events cannot carry errorCode/duration' };
+    }
+  } else if (kind === 'failure') {
+    if (outcome !== 'failure') {
+      return { ok: false, reason: 'Failure events require outcome "failure"' };
+    }
+    if (!errorCode) return { ok: false, reason: 'Failure events require an errorCode' };
+    if (durationMs !== undefined) {
+      return { ok: false, reason: 'Failure events cannot carry durationMs' };
+    }
+  }
+
+  return {
+    ok: true,
+    event: {
+      id: rawId.trim(),
+      kind,
+      at: rawAt,
+      ...base.base,
+      ...(outcome ? { outcome } : {}),
+      ...(errorCode ? { errorCode } : {}),
+      ...(durationMs !== undefined ? { durationMs } : {})
     }
   };
 }
@@ -318,6 +449,46 @@ export class SkillUsageTracker {
       outcome: 'failure',
       errorCode: errorCode.trim()
     });
+  }
+
+  /**
+   * Restore previously persisted events. Invalid entries are skipped and
+   * reported; duplicate ids are rejected so a file cannot double-count usage.
+   */
+  restore(inputs: readonly unknown[]): SkillUsageRestoreResult {
+    let restored = 0;
+    let rejected = 0;
+    const reasons: string[] = [];
+    const ids = new Set(this.entries.map(event => event.id));
+
+    for (const input of inputs) {
+      const normalized = normalizePersistedSkillUsageEvent(input);
+      if (!normalized.ok) {
+        rejected += 1;
+        if (reasons.length < 5) reasons.push(normalized.reason);
+        continue;
+      }
+      if (ids.has(normalized.event.id)) {
+        rejected += 1;
+        if (reasons.length < 5) {
+          reasons.push(`Duplicate event id: ${normalized.event.id}`);
+        }
+        continue;
+      }
+      ids.add(normalized.event.id);
+      this.entries.push(normalized.event);
+      restored += 1;
+    }
+
+    return {
+      restored,
+      rejected,
+      ...(reasons.length > 0 ? { reasons } : {})
+    };
+  }
+
+  clear(): void {
+    this.entries = [];
   }
 
   /** Events in insertion order (chronological for injected clocks). */

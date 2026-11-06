@@ -141,3 +141,15 @@ All notable changes to OpenCode AutoPilot are documented here.
 - Metadata validation now rejects credential-shaped names/descriptions (`secret-detected`); shared `src/skills/redact.ts` handles usage-note and excerpt redaction.
 - Real-root scan: 25 skills / 0 errors, 21 clean, 1 low, 3 medium, 0 high; all four flagged matches reviewed as defensive/example context (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
 - Tests: 20 in `tests/skills-scanner.test.ts`, 2 added to `tests/skills-registry.test.ts` → **444 total / 21 suites**. Phase 3 (§7) core complete; remaining items are enhancement-only (watcher/cache, usage persistence, semantic scanning).
+
+
+## 2026-11-06 - Skill usage persistence enhancement
+
+- Added src/skills/usage-store.ts with atomic, versioned SkillUsageStore.
+- Extended SkillUsageTracker with 
+ormalizePersistedSkillUsageEvent, 
+estore() and clear().
+- Rejected corrupt/oversized/duplicate usage files as a whole; re-redacted notes on load; rejected credential-shaped references.
+- Trimmed oldest events over the cap (default 1000) and reported 	rimmed.
+- Added 29 tests in 	ests/skills-usage-store.test.ts.
+- Full gate: 473/473 tests across 22 suites; typecheck, lint and build clean.

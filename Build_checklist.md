@@ -273,10 +273,10 @@ Define and implement explicit states, for example:
 - [x] Test duplicate IDs, malformed metadata and untrusted Skill instructions. → duplicate IDs and malformed metadata in `tests/skills-registry.test.ts`; untrusted body patterns in `tests/skills-scanner.test.ts` (instruction override, approval bypass, permission escalation, code execution, secrets, exfiltration); real-root scan 25 skills / 4 defensive-context findings / 0 high (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`) (VERIFIED)
 
 **Phase 3 gate evidence (2026-11-06):**
-- `npx tsc --noEmit` → 0 errors; `npm run lint` clean; `npm run build` clean; `npm test` → **444/444 across 21 suites**.
+- `npx tsc --noEmit` → 0 errors; `npm run lint` clean; `npm run build` clean; `npm test` → **473/473 across 22 suites**.
 - Real global root: **25 skills / 0 discovery errors** (`docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`).
 - Content scan: 21 clean, 1 low, 3 medium, **0 high**; all flagged matches reviewed as prohibitions/examples (`docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`).
-- Remaining enhancements (not blockers): watcher/cache freshness, usage persistence, semantic content analysis.
+- Remaining enhancements (not blockers): watcher/cache freshness, semantic content analysis.
 
 ---
 
@@ -284,7 +284,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 444/444 across 21 suites (VERIFIED)
+- [x] Unit tests pass. → 473/473 across 22 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
