@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AutoPilotPlugin } from '../src/plugin/index.js';
@@ -141,6 +141,66 @@ describe('AutoPilotPlugin entry point', () => {
 
     expect(input.client.tui?.showToast).not.toHaveBeenCalledWith(
       expect.objectContaining({ body: expect.objectContaining({ title: 'AutoPilot progress' }) })
+    );
+  });
+
+  it('warns about pending approvals in the TUI when a turn completes', async () => {
+    const input = fakeInput();
+    const hooks = await AutoPilotPlugin(input, {});
+    const goalsFile = join(tempDir, '.opencode-autopilot', 'default', 'goals.json');
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    const parsed = JSON.parse(readFileSync(goalsFile, 'utf8')) as {
+      goals: Array<{ approvals: unknown[] }>;
+    };
+    parsed.goals[0]?.approvals.push({
+      id: 'a1',
+      kind: 'config-change',
+      summary: 'Edit config',
+      status: 'pending',
+      requestedAt: '2026-11-06T00:00:00.000Z'
+    });
+    writeFileSync(goalsFile, JSON.stringify(parsed, null, 2), 'utf8');
+
+    // Reload the goal file through a fresh plugin instance so the tracker
+    // picks up the pending approval from disk.
+    const reloaded = await AutoPilotPlugin(input, {});
+    await reloaded.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    expect(input.client.tui?.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          title: 'AutoPilot approval',
+          variant: 'warning',
+          message: expect.stringContaining('1 pending approval: Edit config')
+        })
+      })
+    );
+  });
+
+  it('does not warn about approvals when none are pending', async () => {
+    const input = fakeInput();
+    const hooks = await AutoPilotPlugin(input, {});
+
+    await hooks['chat.message']?.(
+      { sessionID: 'ses_1' },
+      {
+        message: { id: 'msg_user_1', role: 'user' },
+        parts: [{ type: 'text', text: 'fix the failing build' }]
+      }
+    );
+
+    await hooks.event?.({ event: { type: 'session.idle', properties: { sessionID: 'ses_1' } } });
+
+    expect(input.client.tui?.showToast).not.toHaveBeenCalledWith(
+      expect.objectContaining({ body: expect.objectContaining({ title: 'AutoPilot approval' }) })
     );
   });
 

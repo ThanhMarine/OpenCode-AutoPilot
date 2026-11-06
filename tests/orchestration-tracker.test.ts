@@ -216,6 +216,52 @@ describe('progressMessage', () => {
   });
 });
 
+describe('pendingApprovalsMessage', () => {
+  it('returns null when no approval is pending', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    expect(tracker.pendingApprovalsMessage()).toBeNull();
+  });
+
+  it('ignores decided approvals', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.currentGoal.approvals.push(
+      { id: 'a1', kind: 'config-change', summary: 'Edit config', status: 'approved', requestedAt: '2026-11-06T00:00:00.000Z' },
+      { id: 'a2', kind: 'scope-change', summary: 'Add docs', status: 'rejected', requestedAt: '2026-11-06T00:00:00.000Z' }
+    );
+
+    expect(tracker.pendingApprovalsMessage()).toBeNull();
+  });
+
+  it('summarizes a single pending approval', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    tracker.currentGoal.approvals.push({
+      id: 'a1',
+      kind: 'destructive-operation',
+      summary: 'Delete temp files',
+      status: 'pending',
+      requestedAt: '2026-11-06T00:00:00.000Z'
+    });
+
+    expect(tracker.pendingApprovalsMessage()).toBe('1 pending approval: Delete temp files');
+  });
+
+  it('caps the list at three entries with an overflow count', () => {
+    const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });
+    for (let index = 1; index <= 5; index++) {
+      tracker.currentGoal.approvals.push({
+        id: `a${index}`,
+        kind: 'config-change',
+        summary: `Change ${index}`,
+        status: 'pending',
+        requestedAt: '2026-11-06T00:00:00.000Z'
+      });
+    }
+
+    const message = tracker.pendingApprovalsMessage();
+    expect(message).toContain('5 pending approvals: Change 1; Change 2; Change 3 (+2 more)');
+  });
+});
+
 describe('recordFailure', () => {
   it('marks the session task as blocked with a reason', () => {
     const tracker = createGoalTracker({ directory: tempDir, goalId: 'goal_1' });

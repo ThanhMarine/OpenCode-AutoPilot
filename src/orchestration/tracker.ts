@@ -61,6 +61,8 @@ export interface GoalTracker {
   recordFailure: (ctx: { sessionId: string; reason: string; type: 'blocked' | 'failed' }) => void;
   /** Compact one-line progress for toasts; null when there is no tracked work. */
   progressMessage: () => string | null;
+  /** Compact warning line for pending approvals; null when none are pending. */
+  pendingApprovalsMessage: () => string | null;
   completeGoal: (at?: string) => void;
 }
 
@@ -172,6 +174,20 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     const next = report.nextAction.trim();
     const nextShort = next.length > 100 ? `${next.slice(0, 97)}...` : next;
     return `${parts.join(', ')}. Next: ${nextShort}`;
+  }
+
+  function pendingApprovalsMessage(): string | null {
+    if (!currentGoal) return null;
+    const pending = currentGoal.approvals.filter(approval => approval.status === 'pending');
+    if (pending.length === 0) return null;
+
+    const shown = pending.slice(0, 3).map(approval => {
+      const summary = approval.summary.trim();
+      return summary.length > 80 ? `${summary.slice(0, 77)}...` : summary;
+    });
+    const extra = pending.length > shown.length ? ` (+${pending.length - shown.length} more)` : '';
+    const noun = pending.length === 1 ? 'approval' : 'approvals';
+    return `${pending.length} pending ${noun}: ${shown.join('; ')}${extra}`;
   }
 
   function recordTurn(ctx: TurnContext): void {
@@ -289,6 +305,7 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     recordFallback,
     recordFailure,
     progressMessage,
+    pendingApprovalsMessage,
     completeGoal: completeGoalFn
   };
 }

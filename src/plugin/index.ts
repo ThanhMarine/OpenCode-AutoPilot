@@ -172,6 +172,10 @@ export const AutoPilotPlugin: PluginFactory = async (
           if (progress) {
             await notify(progress, 'success', 'AutoPilot progress');
           }
+          const approvals = orchestrator.pendingApprovalsMessage();
+          if (approvals) {
+            await notify(approvals, 'warning', 'AutoPilot approval');
+          }
         }
         return;
       }

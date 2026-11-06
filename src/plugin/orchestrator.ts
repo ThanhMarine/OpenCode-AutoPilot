@@ -433,6 +433,11 @@ export class PluginFallbackOrchestrator {
     return this.goalTracker.progressMessage();
   }
 
+  pendingApprovalsMessage(): string | null {
+    if (!this.goalTracker) return null;
+    return this.goalTracker.pendingApprovalsMessage();
+  }
+
   recordTurn(sessionId: string, userText?: string, assistantText?: string, toolParts?: boolean, evidence?: ExecutionEvidence): void {
     if (!this.goalTracker) return;
     const now = new Date().toISOString();

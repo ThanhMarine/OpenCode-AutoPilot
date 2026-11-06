@@ -83,3 +83,8 @@ All notable changes to OpenCode AutoPilot are documented here.
 - New plugin tool `autopilot_goal_status` (no arguments): formats the current goal from `buildProgressReport` — task counts per state, task list with reasons/session ids, acceptance totals, pending approvals and next action. Pure read-only; never writes.
 - Tool is registered only when goal tracking is enabled (`trackGoals`); no `zod` dependency is required because `tool()` is identity and empty args is a valid shape.
 - Tests: plugin entry 13 (+4) → **282 total / 14 suites**.
+
+### Added - Pending approvals TUI toast (2026-11-06)
+- `GoalTracker.pendingApprovalsMessage()` returns `N pending approval(s): ...` with up to 3 summaries and a `+N more` overflow (null when none pending or all decided).
+- On tracked turn completion the plugin entry shows a second `warning` toast titled "AutoPilot approval" after the success progress toast; silent when no approvals are pending.
+- Tests: tracker 25 (+4), orchestrator goal tracking (+2), plugin entry 15 (+2) → **290 total / 14 suites**.

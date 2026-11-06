@@ -325,4 +325,29 @@ describe('PluginFallbackOrchestrator — goal tracking', () => {
     expect(harness.orchestrator.completeTurn('ses_1')).toBe(false);
     expect(harness.orchestrator.progressMessage()).toBeNull();
   });
+
+  it('exposes pending approvals through the orchestrator', () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_test' });
+    const harness = makeHarness({ goalTracker });
+
+    expect(harness.orchestrator.pendingApprovalsMessage()).toBeNull();
+
+    goalTracker.currentGoal.approvals.push({
+      id: 'a1',
+      kind: 'config-change',
+      summary: 'Edit config',
+      status: 'pending',
+      requestedAt: '2026-11-06T00:00:00.000Z'
+    });
+
+    expect(harness.orchestrator.pendingApprovalsMessage()).toBe(
+      '1 pending approval: Edit config'
+    );
+  });
+
+  it('returns null for pending approvals when goal tracking is not configured', () => {
+    const harness = makeHarness();
+
+    expect(harness.orchestrator.pendingApprovalsMessage()).toBeNull();
+  });
 });
