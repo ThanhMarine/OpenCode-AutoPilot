@@ -12,6 +12,8 @@ import { createGoalTracker } from '../orchestration/tracker.js';
 import { buildProgressReport } from '../orchestration/goal.js';
 import type { GoalRecord } from '../orchestration/types.js';
 import { PluginFallbackOrchestrator } from './orchestrator.js';
+import { createLogger } from '../observability/logger.js';
+import { MetricsCollector } from '../observability/metrics.js';
 import type {
   PluginFactory,
   PluginHooks,
@@ -105,6 +107,9 @@ export const AutoPilotPlugin: PluginFactory = async (
     filePath: join(input.directory, '.opencode-autopilot', 'checkpoints.json')
   });
 
+  const metrics = new MetricsCollector();
+  const obsLogger = createLogger({ minLevel: 'info' });
+
   const log = async (
     level: 'debug' | 'info' | 'warn' | 'error',
     message: string,
@@ -168,6 +173,8 @@ export const AutoPilotPlugin: PluginFactory = async (
       if (event.type === 'session.idle') {
         const sessionID = event.properties?.sessionID;
         if (sessionID && (await orchestrator.completeTurnFromSession(sessionID))) {
+          metrics.increment('turns.completed');
+          obsLogger.info('turn completed', { sessionID });
           const progress = orchestrator.progressMessage();
           if (progress) {
             await notify(progress, 'success', 'AutoPilot progress');
@@ -179,6 +186,8 @@ export const AutoPilotPlugin: PluginFactory = async (
         }
         return;
       }
+      metrics.increment('errors.handled');
+      obsLogger.warn('session error handled', { type: event.type });
       await orchestrator.handleSessionError(event);
     },
     ...(goalTracker
