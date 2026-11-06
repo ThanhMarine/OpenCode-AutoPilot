@@ -243,6 +243,7 @@ export class PluginFallbackOrchestrator {
     name?: string;
     code?: string;
     statusCode?: number;
+    status?: number;
     message?: string;
     responseBody?: string;
     responseHeaders?: Record<string, string>;
@@ -253,6 +254,7 @@ export class PluginFallbackOrchestrator {
       name: error.name,
       code: error.data?.code,
       statusCode: error.data?.statusCode,
+      status: error.data?.status,
       message: error.data?.message,
       responseBody: error.data?.responseBody,
       responseHeaders: error.data?.responseHeaders,

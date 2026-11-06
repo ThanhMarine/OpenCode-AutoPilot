@@ -23,6 +23,7 @@ export interface PluginErrorData {
   message?: string;
   code?: string;
   statusCode?: number;
+  status?: number;
   isRetryable?: boolean;
   responseHeaders?: Record<string, string>;
   responseBody?: string;

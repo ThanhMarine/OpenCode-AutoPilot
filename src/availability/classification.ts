@@ -9,6 +9,7 @@ export interface ErrorSignals {
   name?: string;
   code?: string;
   statusCode?: number;
+  status?: number;
   message?: string;
   responseBody?: string;
   responseHeaders?: Record<string, string>;
@@ -71,7 +72,7 @@ export function classifyErrorSignals(input: ErrorSignals): ClassifiedError {
   }
 
   const text = textSignals(input);
-  const status = input.statusCode;
+  const status = input.statusCode ?? input.status;
 
   if (status === 429) {
     return {
