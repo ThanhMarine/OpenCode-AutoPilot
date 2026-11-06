@@ -124,6 +124,7 @@ export class PluginFallbackOrchestrator {
     }
 
     const classified = classifyErrorSignals(this.errorSignals(event.properties?.error));
+    console.error('[AutoPilot:orchestrator]', 'Classified error:', classified.state, classified.reason, classified.ignore ? '(ignored)' : '');
     if (classified.ignore) {
       return { action: 'IGNORED', reason: classified.reason };
     }

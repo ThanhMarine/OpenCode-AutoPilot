@@ -115,6 +115,15 @@ export const AutoPilotPlugin: PluginFactory = async (
     message: string,
     extra?: Record<string, unknown>
   ): Promise<void> => {
+    // Always write to console so it's visible in OpenCode's stderr output.
+    const prefix = `[AutoPilot:${level}]`;
+    if (level === 'error') {
+      console.error(prefix, message, extra ? JSON.stringify(extra) : '');
+    } else if (level === 'warn') {
+      console.warn(prefix, message, extra ? JSON.stringify(extra) : '');
+    } else {
+      console.log(prefix, message, extra ? JSON.stringify(extra) : '');
+    }
     try {
       await input.client.app?.log?.({
         body: {
@@ -186,9 +195,40 @@ export const AutoPilotPlugin: PluginFactory = async (
         }
         return;
       }
-      metrics.increment('errors.handled');
-      obsLogger.warn('session error handled', { type: event.type, properties: event.properties });
-      await orchestrator.handleSessionError(event);
+      if (event.type === 'session.error') {
+        metrics.increment('errors.handled');
+        console.error('[AutoPilot:session.error]', 'Received session.error event', JSON.stringify(event.properties ?? {}));
+        obsLogger.warn('session error handled', { type: event.type, properties: event.properties });
+        await orchestrator.handleSessionError(event);
+        console.log('[AutoPilot:session.error]', 'handleSessionError completed');
+        return;
+      }
+      if (event.type === 'session.status') {
+        const sessionID = event.properties?.sessionID;
+        const status = event.properties?.['status'] as { type?: string; message?: string } | undefined;
+        if (sessionID && status?.type === 'retry') {
+          metrics.increment('errors.handled');
+          console.error('[AutoPilot:session.status]', 'Received retry status event', JSON.stringify(event.properties ?? {}));
+          obsLogger.warn('session status retry', { sessionID, status });
+          // Synthesize a session.error event for the orchestrator
+          const syntheticEvent = {
+            type: 'session.error',
+            properties: {
+              sessionID,
+              error: {
+                name: 'QuotaExhaustedError',
+                data: {
+                  message: status.message ?? 'Free usage limit reached',
+                  statusCode: 429,
+                  isRetryable: true
+                }
+              }
+            }
+          };
+          await orchestrator.handleSessionError(syntheticEvent as Parameters<typeof orchestrator.handleSessionError>[0]);
+          console.log('[AutoPilot:session.status]', 'handleSessionError completed for retry');
+        }
+      }
     },
     ...(goalTracker
       ? {
