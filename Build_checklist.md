@@ -284,7 +284,7 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 497/497 across 26 suites (VERIFIED)
+- [x] Unit tests pass. → 507/507 across 26 suites (VERIFIED)
 - [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)

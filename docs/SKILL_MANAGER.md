@@ -258,5 +258,7 @@ Skills never receive provider credentials.
   attacks can still evade it. Pattern + semantic heuristics reduce but do not
   eliminate that risk.
 - Phase 1 caveats remain open: mid-flight interruption is PARTIAL;
-  quota-exhaustion detection is UNKNOWN; a real structured `session.error`
-  payload was PARTIALLY VERIFIED (see `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`).
+  quota-exhaustion detection logic is unit-tested for quota-exhausted codes and
+  `isRetryable` signals, but real end-to-end quota-exhausted payload capture is
+  UNKNOWN; a real structured `session.error` payload was PARTIALLY VERIFIED
+  (see `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`).
