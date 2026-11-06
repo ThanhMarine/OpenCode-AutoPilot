@@ -1,12 +1,10 @@
 # Skill Manager (Phase 3)
 
-> Status: **in progress**. Registry + metadata validation landed 2026-11-06;
-> read-only disk discovery/refresh landed 2026-11-06; intent matching landed
-> 2026-11-06; dependency/model compatibility checks landed 2026-11-06;
-> recommendation/activation separation and the approval gate landed 2026-11-06;
-> activation/usage/outcome/failure tracking landed 2026-11-06; disable and
-> state rollback landed 2026-11-06; untrusted-content scanning landed
-> 2026-11-06. Remaining work is enhancement-only (closed 2026-11-06: freshness, persistence, semantic analysis).
+> Status: **core complete** (2026-11-06). Registry + metadata validation, read-only disk
+> discovery/refresh, intent matching, dependency/model compatibility checks,
+> recommendation/activation separation + approval gate, activation/usage/outcome/failure
+> tracking, disable + state rollback, untrusted-content scanning (pattern + semantic),
+> usage persistence, cache/freshness all landed 2026-11-06. Enhancements closed.
 
 ## 1. Principles
 
@@ -35,6 +33,9 @@ src/skills/
 ├── usage.ts      activation/usage/outcome/failure history
 ├── redact.ts     credential-shaped text detection/redaction
 ├── scanner.ts    advisory untrusted-content scanner
+├── catalog.ts    cache + freshness (SkillCatalog)
+├── usage-store.ts atomic/versioned usage persistence (SkillUsageStore)
+├── semantic.ts    semantic (non-pattern) content analysis
 └── index.ts      public exports
 ```
 
@@ -257,5 +258,5 @@ Skills never receive provider credentials.
   attacks can still evade it. Pattern + semantic heuristics reduce but do not
   eliminate that risk.
 - Phase 1 caveats remain open: mid-flight interruption is PARTIAL;
-  quota-exhaustion detection and a captured real structured `session.error`
-  payload are UNKNOWN (see `docs/audits/AUDIT_2026-11-06_LIVE_INTEGRATION_REVERIFY.md`).
+  quota-exhaustion detection is UNKNOWN; a real structured `session.error`
+  payload was PARTIALLY VERIFIED (see `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`).
