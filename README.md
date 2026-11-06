@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phase 1 implemented (discovery, eligibility, ranking, availability, fallback, recovery) **plus the live plugin entry point**, and Phase 2 core (goal/task model, completion gate, approvals, progress report) - **246 tests** plus live verification on 2026-11-02, including the real SDK session fork, `opencode serve` orchestration, and plugin auto-load.  
+> **Project status:** Phases 0, 1, 1.2, 2 and 3-core implemented — free-only model discovery/ranking/fallback/recovery, the live plugin entry point, goal/task orchestration and the Skill Manager (registry, discovery, matching, compatibility, approval-gated activation, usage tracking, rollback and untrusted-content scanning) - **444 tests** plus live verification on 2026-11-02/03/06 (real SDK session fork, `opencode serve` orchestration, plugin auto-load, live turn tracking, real 25-skill root discovery and content scan).  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -117,17 +117,18 @@ These are separate facts and should have separate fields/statuses.
 
 ## 6. Skills strategy
 
-AutoPilot should eventually help the user make better use of Skills already installed in OpenCode.
+AutoPilot helps the user make better use of Skills already installed in OpenCode. It never installs, updates or executes a Skill automatically.
 
-The first Skills milestone is an inventory, not an installer. It should:
-- locate Skills using paths supported by the installed OpenCode version;
-- inspect metadata and supporting files without executing scripts;
-- record discovery and runtime-recognition status;
-- identify duplicates, missing dependencies and security concerns;
-- map existing Skills to real coding tasks;
-- recommend combinations based only on Skills actually found.
+The implemented Skill Manager:
+- locates Skills using paths supported by the installed OpenCode version;
+- inspects metadata and `SKILL.md` text without executing scripts;
+- records discovery and runtime-recognition status;
+- identifies duplicates, malformed metadata, missing dependencies and security concerns;
+- maps existing Skills to real coding tasks;
+- recommends combinations based only on Skills actually found;
+- keeps recommendation separate from activation, requires approval for install/update/permission expansion/external execution, and tracks usage/outcome history.
 
-A later Skill Manager may support discovery, registry, task matching, approval-controlled activation, compatibility checks and usage tracking. Installation, updates, permission changes and execution require explicit controls.
+See `docs/SKILL_MANAGER.md` for the API and `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md` / `AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md` for real-root evidence.
 
 ## 7. Development workflow
 
@@ -140,12 +141,12 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
 | Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 206 tests + live verification 2026-11-02 (incl. real `SdkSessionForker` and plugin entry)** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
-| Phase 2 | Goal and task orchestration | **In progress — core model complete (40 tests); plugin/agent integration pending** |
-| Phase 3 | Skill Manager | Planned |
+| Phase 2 | Goal and task orchestration | **Complete — live-verified 2026-11-03 and 2026-11-06 (goal/task model, completion gate, approvals, store, turn tracking, evidence, TUI toasts, read-only status tool)** |
+| Phase 3 | Skill Manager | **Core complete — 2026-11-06 (145 tests; registry, read-only discovery, matching, compatibility, approval-gated activation, usage tracking, disable/rollback, secret isolation, content scan)** |
 
 ### Immediate next action
 
-Phases 0, 1 and 1.2 are complete. Phase 2 core is implemented: persistent goals, task states, acceptance criteria, execution evidence, high-impact approvals, a completion gate and a progress report with a next action (`docs/ORCHESTRATION.md`). Remaining Phase 2 work is plugin/agent integration: expose goal operations, track live turns, and surface approvals/progress in the TUI. Phase 3 remains out of scope until that integration is complete. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
+Phases 0, 1, 1.2, 2 and 3 are complete. Phase 3 core is implemented and real-root verified: 25 skills discovered with 0 errors and 0 high-risk content findings (`docs/SKILL_MANAGER.md`, `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`). Remaining work is enhancement-only: watcher/cache freshness, usage persistence and semantic content analysis; no next phase is approved. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
 
 ### Using the plugin
 
@@ -194,8 +195,15 @@ H:\OpenCode-AutoPilot
     ├── FALLBACK_POLICY.md
     ├── SESSION_RECOVERY.md
     ├── ORCHESTRATION.md
+    ├── SKILL_MANAGER.md
     ├── SKILLS_INVENTORY.md
-    └── SKILLS_DIRECTORY_MAP.md
+    ├── SKILLS_DIRECTORY_MAP.md
+    └── audits
+        ├── AUDIT_2026-11-02_LIVE_VERIFICATION.md
+        ├── AUDIT_2026-11-03_TURN_TRACKING.md
+        ├── AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md
+        ├── AUDIT_2026-11-06_SKILL_DISCOVERY.md
+        └── AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md
 ```
 
 This is a documentation target, not a requirement to create every future file immediately. Add documents when the corresponding phase needs them.

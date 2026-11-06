@@ -1,12 +1,16 @@
 # Architecture — OpenCode AutoPilot
 
 > Evidence labels: VERIFIED / OBSERVED / INFERRED / UNKNOWN / BLOCKED per `Build_checklist.md` §0.3.
-> Last updated: 2026-11-02 (Phase 2 core).
+> Last updated: 2026-11-06 (Phase 3 core).
 
 ## 1. Layered design
 
 ```
 ┌─────────────────────────────────────────────────────────┐
+│  src/skills      Skill metadata, discovery, matching,   │
+│                  compatibility, activation gate, usage  │
+│                  tracking and untrusted-content scan    │
+├─────────────────────────────────────────────────────────┤
 │  src/orchestration Goal/Task model (Phase 2 core)       │
 ├─────────────────────────────────────────────────────────┤
 │  src/fallback    FallbackEngine, FallbackPolicy,        │
@@ -36,6 +40,7 @@
 | A6 | Checkpoints are JSON files with versioned schema, atomic writes and secret scrubbing | Restart-resume without credential exposure | VERIFIED — `src/state/*`, tests §4.3 #9 |
 | A7 | Real provider verification requires `AUTHORIZED_TEST=true` | Cost/behavior control per project rules | VERIFIED — `AvailabilityVerifier.isAuthorized()` |
 | A8 | Test runner Vitest; package manager npm; ESM (`"type": "module"`) | Matches installed Node v24 | VERIFIED |
+| A9 | Skills are metadata-only; recommendation, activation and execution are separate | Untrusted `SKILL.md` text must never activate, install or run itself | VERIFIED — `src/skills/*` has no installer/executor; high-impact actions require approval |
 
 ## 3. Module boundaries
 
@@ -45,6 +50,7 @@
 - **state ← fallback:** `SessionRecovery` produces `RecoveryCheckpoint`; `CheckpointStore` persists it (scrubbed).
 - **ranking:** used for initial selection ordering; not consulted mid-fallback (availability dominates).
 - **orchestration ↔ fallback:** `TaskLinks` reference session/model/checkpoint ids by value; orchestration does not import provider internals or select models.
+- **skills:** the Skill Manager reads metadata/content and returns recommendations or approval-gated state transitions; it never installs, downloads, executes or modifies a skill. Usage events are in-memory and separate from provider/fallback state.
 
 ## 4. Unknowns (explicit)
 
