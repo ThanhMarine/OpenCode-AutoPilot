@@ -291,7 +291,7 @@ The operator approved proceeding with implementation ("Đồng ý, bạn hãy ti
 
 ### Remaining evidence gaps (explicit)
 
-- **v2 `session.switchModel` runtime probe: UNKNOWN** — live probe was not run (requires explicit `AUTHORIZED_TEST=true` and operator-authorized live call); adapter remains disabled by default and fork stays verified fallback.
-- **Real quota-exhaustion / mid-flight interruption capture: UNKNOWN** — not authorized / cannot exhaust an account; prior PARTIAL/UNKNOWN labels remain.
-- **Real structured `session.error` payload variants: PARTIAL/UNKNOWN** — prior findings in `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md` remain the evidence baseline.
+- **v2 `session.switchModel` runtime probe: UNKNOWN** — the AUTHORIZED_TEST‑gated live‑probe harness (`scripts/probe-switch-model.mjs`) with fake‑client tests has been added (tests/model-switch.test.ts 16/16). Its result must be recorded under `docs/audits/` before enabling the switchModel adapter. Live run still requires explicit `AUTHORIZED_TEST=true`.
+- **Real quota-exhaustion / mid-flight interruption capture: UNKNOWN** — the existing gated scripts (`.opencode-autopilot/capture-quota.mjs`, `.opencode-autopilot/capture-midflight.mjs`) require `AUTHORIZED_TEST=true` and have not produced end‑to‑end evidence in this environment; prior PARTIAL/UNKNOWN labels remain.
+- **Real structured `session.error` payload variants: PARTIAL/UNKNOWN** — the captured payload from `AUDIT_2026-11-06_SESSION_ERROR.md` confirms the `name`/`data.message` shape matches `classifyErrorSignals`, but full provider‑specific variants (quota‑exhausted, rate‑limited, auth‑error, etc.) remain outstanding.
 - **Global plugin SDK skew:** global install remains 1.15.0 (not modified); project now pins 1.19.5 locally and uses structural plugin types.

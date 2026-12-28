@@ -20,6 +20,8 @@
 - AutoPilot's classification logic (`classifyErrorSignals` / `AvailabilityMonitor`) is
   unit-tested for quota states, but end-to-end verification against a real payload
   remains outstanding.
+- The capture script is gated by `AUTHORIZED_TEST=true`; it has not been re-run since
+  the first attempt timed out (exceeded 300 s) without producing evidence.
 
 ## Reproduce
 

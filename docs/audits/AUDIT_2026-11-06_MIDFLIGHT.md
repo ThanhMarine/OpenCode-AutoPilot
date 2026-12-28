@@ -16,7 +16,8 @@
 - "Mid-flight interruption" remains **PARTIAL**. Checkpoint/fork/recovery logic is
   covered by unit and integration tests, but a real interrupted turn was not captured
   end-to-end in this attempt.
-- No code changes were made.
+- The capture script is gated by `AUTHORIZED_TEST=true`; the first attempt timed out
+  (exceeded 120 s) without producing the JSON evidence block. No code changes were made.
 
 ## Reproduce
 
