@@ -11,8 +11,14 @@ export interface SwitchProbeModelRef {
 }
 
 export interface SwitchModelProbeOptions {
-  /** Live SDK client exposing legacy session create/prompt/delete and v2 switchModel. */
+  /** Live SDK client exposing legacy session create/prompt/delete. */
   client: unknown;
+  /**
+   * Optional second client used only to resolve `switchModel` (e.g. the v2
+   * SDK client while `client` is the v1 root client holding legacy session
+   * operations). Defaults to `client`.
+   */
+  switchClient?: unknown;
   modelA: SwitchProbeModelRef;
   modelB: SwitchProbeModelRef;
   number: string;
@@ -21,6 +27,8 @@ export interface SwitchModelProbeOptions {
 
 export interface SwitchModelProbeEvidence {
   capability: SwitchModelCapability;
+  /** Capability of the legacy/runtime `client`; differs when `switchClient` is supplied. */
+  runtimeCapability: SwitchModelCapability;
   modelA: SwitchProbeModelRef;
   modelB: SwitchProbeModelRef;
   number: string;
@@ -129,7 +137,8 @@ export function assertSwitchModelProbeAuthorized(
 }
 
 /**
- * Isolated live probe for `client.v2.session.switchModel`.
+ * Isolated live probe for v2 `session.switchModel` (`client.v2.session.switchModel`
+ * on the v2 SDK client). `client` provides legacy session create/prompt/delete.
  *
  * It creates a session on model A, asks it to remember a number, calls the
  * runtime switchModel function to model B, then prompts the same session without
@@ -143,9 +152,13 @@ export async function runSwitchModelProbe(
   options: SwitchModelProbeOptions
 ): Promise<SwitchModelProbeEvidence> {
   const { client, modelA, modelB, number, title } = options;
-  const capability = inspectSwitchModelCapability(client);
+  const runtimeCapability = inspectSwitchModelCapability(client);
+  const switchTarget = options.switchClient ?? client;
+  const capability =
+    options.switchClient === undefined ? runtimeCapability : inspectSwitchModelCapability(switchTarget);
   const evidence: SwitchModelProbeEvidence = {
     capability,
+    runtimeCapability,
     modelA,
     modelB,
     number,
@@ -171,7 +184,7 @@ export async function runSwitchModelProbe(
     return evidence;
   }
 
-  const switchCall = resolveSwitchModelCall(client);
+  const switchCall = resolveSwitchModelCall(switchTarget);
   const session = isRecord(client) && isRecord(client['session'])
     ? (client['session'] as unknown as ProbeSessionApi)
     : null;

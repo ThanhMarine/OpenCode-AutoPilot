@@ -42,6 +42,7 @@ const { assertSwitchModelProbeAuthorized, runSwitchModelProbe } = await import(
 const { ModelRegistry } = await import(pathToFileURL(registryModule).href);
 const { redactSensitiveText } = await import(pathToFileURL(redactModule).href);
 const { createOpencode } = await import('@opencode-ai/sdk');
+const { createOpencodeClient: createV2Client } = await import('@opencode-ai/sdk/v2/client');
 
 assertSwitchModelProbeAuthorized();
 
@@ -116,8 +117,13 @@ try {
   });
   server = opencode.server;
 
+  // The root SDK client is the v1 shape (same as the plugin input type) and has
+  // no switchModel; the v2 client exposes `client.v2.session.switchModel`.
+  const v2Client = createV2Client({ baseUrl: opencode.server.url, directory: workspace });
+
   evidence = await runSwitchModelProbe({
     client: opencode.client,
+    switchClient: v2Client,
     modelA: models.modelA,
     modelB: models.modelB,
     number: String(randomInt(1000, 10000))

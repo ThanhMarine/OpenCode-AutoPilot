@@ -313,6 +313,36 @@ describe('v2 switchModel live probe harness', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('uses a separate v2 client for switchModel while recording the root client capability', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi
+      .fn()
+      .mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'))
+      .mockResolvedValueOnce(promptResponse('model-b-free', number));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const switchModel = vi.fn().mockResolvedValue({ data: undefined });
+    const legacyClient = { session: { create, prompt, delete: del } };
+    const v2Client = { v2: { session: { switchModel } } };
+
+    const evidence = await runSwitchModelProbe({
+      client: legacyClient,
+      switchClient: v2Client,
+      modelA,
+      modelB,
+      number
+    });
+
+    expect(evidence.runtimeCapability.available).toBe(false);
+    expect(evidence.capability.available).toBe(true);
+    expect(evidence.capability.source).toBe('client.v2.session.switchModel');
+    expect(evidence.verified).toBe(true);
+    expect(switchModel).toHaveBeenCalledWith({
+      sessionID: 'ses_probe',
+      model: { id: 'model-b-free', providerID: 'opencode' }
+    });
+    expect(del).toHaveBeenCalledWith({ path: { id: 'ses_probe' } });
+  });
+
   it('CLI script refuses to start without AUTHORIZED_TEST=true', () => {
     const env = { ...process.env };
     delete env['AUTHORIZED_TEST'];
