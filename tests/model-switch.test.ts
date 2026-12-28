@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi } from 'vitest';
 import {
   inspectSwitchModelCapability,
@@ -309,5 +311,20 @@ describe('v2 switchModel live probe harness', () => {
     expect(evidence.verified).toBe(false);
     expect(evidence.error).toContain('fork');
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('CLI script refuses to start without AUTHORIZED_TEST=true', () => {
+    const env = { ...process.env };
+    delete env['AUTHORIZED_TEST'];
+    const result = spawnSync(process.execPath, [resolve('scripts/probe-switch-model.mjs')], {
+      cwd: resolve('.'),
+      env,
+      encoding: 'utf8',
+      timeout: 15_000
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('AUTHORIZED_TEST=true');
   });
 });
