@@ -59,5 +59,5 @@
 
 - Provider structured error payloads for rate-limit vs quota: **UNKNOWN** (the CLI only exposes exit/stderr text; a real rate-limit was observed live).
 - Real `session.fork()` behavior with model change: **VERIFIED live 2026-11-02** — `SdkSessionForker` created a new session and preserved context at cost 0 (`AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7).
-- v2 `session.switchModel` runtime behavior through the plugin client: **UNKNOWN** — no authorized live probe run; adapter refuses to switch until a verification record exists (`tests/model-switch.test.ts`).
+- v2 `session.switchModel` runtime behavior through the plugin client: **UNKNOWN** - no authorized live probe run; adapter refuses to switch until a verification record exists (`tests/model-switch.test.ts`). The gated probe harness (`scripts/probe-switch-model.mjs`, `src/fallback/switch-model-probe.ts`) is fake-client tested and refuses to run without `AUTHORIZED_TEST=true`.
 - Ollama Cloud provider: configured-but-disabled; not implemented as adapter.

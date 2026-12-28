@@ -3,6 +3,10 @@ import {
   inspectSwitchModelCapability,
   SdkV2SwitchModelAdapter
 } from '../src/fallback/model-switch.js';
+import {
+  assertSwitchModelProbeAuthorized,
+  runSwitchModelProbe
+} from '../src/fallback/switch-model-probe.js';
 import { SessionRecovery } from '../src/fallback/recovery.js';
 import type { NormalizedModel } from '../src/discovery/types.js';
 import type { SessionForker } from '../src/fallback/forker.js';
@@ -152,5 +156,158 @@ describe('SessionRecovery switchModel strategy', () => {
     expect(result.mode).toBe('sdk');
     expect(switchModel).not.toHaveBeenCalled();
     expect(fork).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('v2 switchModel live probe harness', () => {
+  const modelA = { provider: 'opencode', providerModelId: 'model-a-free' };
+  const modelB = { provider: 'opencode', providerModelId: 'model-b-free' };
+  const number = '4271';
+
+  function promptResponse(modelID: string, text: string) {
+    return {
+      data: {
+        info: { sessionID: 'ses_probe', providerID: 'opencode', modelID, cost: 0 },
+        parts: [{ type: 'text', text }]
+      }
+    };
+  }
+
+  it('refuses to run without explicit AUTHORIZED_TEST=true', () => {
+    expect(() => assertSwitchModelProbeAuthorized({})).toThrow('AUTHORIZED_TEST=true');
+    expect(() => assertSwitchModelProbeAuthorized({ AUTHORIZED_TEST: 'false' })).toThrow(
+      'AUTHORIZED_TEST=true'
+    );
+    expect(() =>
+      assertSwitchModelProbeAuthorized({ AUTHORIZED_TEST: 'true' })
+    ).not.toThrow();
+  });
+
+  it('verifies same-session switch when model B answers with remembered context', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi
+      .fn()
+      .mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'))
+      .mockResolvedValueOnce(promptResponse('model-b-free', number));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const switchModel = vi.fn().mockResolvedValue({ data: undefined });
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.verified).toBe(true);
+    expect(evidence.switchSucceeded).toBe(true);
+    expect(evidence.sameSessionId).toBe(true);
+    expect(evidence.modelSwitched).toBe(true);
+    expect(evidence.contextPreserved).toBe(true);
+    expect(evidence.observedModel).toEqual({
+      providerID: 'opencode',
+      modelID: 'model-b-free'
+    });
+    expect(evidence.cleanup).toEqual({ sessionDeleted: true, error: null });
+    expect(switchModel).toHaveBeenCalledWith({
+      sessionID: 'ses_probe',
+      model: { id: 'model-b-free', providerID: 'opencode' }
+    });
+    expect(prompt).toHaveBeenNthCalledWith(1, {
+      path: { id: 'ses_probe' },
+      body: {
+        model: { providerID: 'opencode', modelID: 'model-a-free' },
+        parts: [{ type: 'text', text: `Remember this number: ${number}. Reply with just: ACK` }]
+      }
+    });
+    expect(prompt).toHaveBeenNthCalledWith(2, {
+      path: { id: 'ses_probe' },
+      body: {
+        parts: [
+          {
+            type: 'text',
+            text: 'What number did I ask you to remember? Reply with just the number.'
+          }
+        ]
+      }
+    });
+    expect(del).toHaveBeenCalledWith({ path: { id: 'ses_probe' } });
+  });
+
+  it('redacts switch errors and skips the second prompt while still cleaning up', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi.fn().mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const switchModel = vi.fn().mockResolvedValue({
+      error: { message: 'Bearer secret-token-value123' }
+    });
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.verified).toBe(false);
+    expect(evidence.switchSucceeded).toBe(false);
+    expect(evidence.switchError).not.toContain('secret-token-value123');
+    expect(evidence.switchError).toContain('Bearer [redacted]');
+    expect(evidence.sameSessionId).toBeNull();
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(evidence.cleanup).toEqual({ sessionDeleted: true, error: null });
+    expect(evidence.verified).toBe(false);
+  });
+
+  it('does not verify when the second turn still reports the original model', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi
+      .fn()
+      .mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'))
+      .mockResolvedValueOnce(promptResponse('model-a-free', number));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const switchModel = vi.fn().mockResolvedValue({ data: undefined });
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.switchSucceeded).toBe(true);
+    expect(evidence.sameSessionId).toBe(true);
+    expect(evidence.contextPreserved).toBe(true);
+    expect(evidence.modelSwitched).toBe(false);
+    expect(evidence.verified).toBe(false);
+  });
+
+  it('does not verify when cleanup fails', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi
+      .fn()
+      .mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'))
+      .mockResolvedValueOnce(promptResponse('model-b-free', number));
+    const del = vi.fn().mockResolvedValue({ error: { message: 'delete failed' } });
+    const switchModel = vi.fn().mockResolvedValue({ data: undefined });
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.cleanup.sessionDeleted).toBe(false);
+    expect(evidence.cleanup.error).toContain('delete failed');
+    expect(evidence.verified).toBe(false);
+  });
+
+  it('returns unavailable evidence without creating a session when switchModel is absent', async () => {
+    const create = vi.fn();
+    const client = { session: { create, prompt: vi.fn(), delete: vi.fn() } };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.capability.available).toBe(false);
+    expect(evidence.verified).toBe(false);
+    expect(evidence.error).toContain('fork');
+    expect(create).not.toHaveBeenCalled();
   });
 });

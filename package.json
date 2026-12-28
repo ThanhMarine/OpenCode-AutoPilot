@@ -11,6 +11,7 @@
     "lint": "eslint src/**/*.ts",
     "typecheck": "tsc --noEmit",
     "docs:check": "node scripts/check-docs.mjs",
+    "probe:switch-model": "node scripts/probe-switch-model.mjs",
     "verify": "npm run typecheck && npm run lint && npm run build && npm run docs:check && npm test",
     "clean": "rm -rf dist"
   },

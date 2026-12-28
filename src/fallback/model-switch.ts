@@ -26,14 +26,14 @@ export interface SessionModelSwitcher {
   switchModel(request: SwitchModelRequest): Promise<SwitchModelResult>;
 }
 
-type SwitchModelSource = 'client.v2.session.switchModel' | 'client.session.switchModel';
+export type SwitchModelSource = 'client.v2.session.switchModel' | 'client.session.switchModel';
 
-interface V2SwitchModelInput {
+export interface V2SwitchModelInput {
   sessionID: string;
   model: { id: string; providerID: string };
 }
 
-type V2SwitchModelFunction = (
+export type V2SwitchModelFunction = (
   input: V2SwitchModelInput
 ) => Promise<{ data?: unknown; error?: unknown }>;
 
@@ -44,7 +44,7 @@ export interface SwitchModelCapability {
   reason: string;
 }
 
-function readSwitchFunction(client: unknown): {
+export function resolveSwitchModelCall(client: unknown): {
   source: SwitchModelSource;
   fn: V2SwitchModelFunction;
 } | null {
@@ -70,7 +70,7 @@ function readSwitchFunction(client: unknown): {
 }
 
 export function inspectSwitchModelCapability(client: unknown): SwitchModelCapability {
-  const found = readSwitchFunction(client);
+  const found = resolveSwitchModelCall(client);
   if (!found) {
     return {
       available: false,
@@ -103,7 +103,7 @@ export class SdkV2SwitchModelAdapter implements SessionModelSwitcher {
   private readonly verification: SwitchModelVerification;
 
   constructor(client: unknown, verification: SwitchModelVerification) {
-    const found = readSwitchFunction(client);
+    const found = resolveSwitchModelCall(client);
     this.fn = found?.fn ?? null;
     this.source = found?.source ?? 'none';
     this.verification = verification;

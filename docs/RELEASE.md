@@ -6,7 +6,7 @@
 ## 1. Pre-release gate (must all pass)
 
 - [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-28.
-- [x] Test count recorded: **540/540 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] Test count recorded: **546/546 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
 - [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
 - [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
 - [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
@@ -22,7 +22,7 @@
 
 ### Optional / evidence-gated
 
-- [ ] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true`): runtime exposure/behavior **UNKNOWN**. Default fallback remains `session.fork`; adapter is verified-gated.
+- [ ] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true npm run probe:switch-model` after build): runtime exposure/behavior **UNKNOWN**. Default fallback remains `session.fork`; adapter is verified-gated.
 - [ ] Real quota-exhaustion / mid-flight interruption capture: **UNKNOWN** (not authorized/exhausted).
 
 ## 3. Documentation

@@ -54,5 +54,5 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Quota exhaustion detection | **UNKNOWN** — cannot test without exhausting an account (not authorized) |
 | Metadata-backed free candidate gating | **VERIFIED** — Zen/OpenRouter adapters fail closed to `INELIGIBLE_UNKNOWN` on missing/paid/non-chat/network failure (`tests/provider-adapters.test.ts`) |
 | Async availability verifier | **VERIFIED** — non-blocking probe runner, timed delay and auth gate; no `execSync`/busy-wait (`tests/availability.test.ts`) |
-| v2 `switchModel` fallback strategy | **CODE + FAKE-SDK TESTS**; runtime exposure **UNKNOWN**, default remains fork |
+| v2 `switchModel` fallback strategy | **CODE + FAKE-SDK TESTS**; gated probe harness `npm run probe:switch-model` (live **NOT RUN**), runtime exposure **UNKNOWN**, default remains fork |
 | Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |

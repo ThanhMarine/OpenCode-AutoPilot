@@ -9,6 +9,7 @@ Verified from installed type definitions (`@opencode-ai/plugin/dist/index.d.ts`)
 - `session.messages()`, `session.fork()`, `session.diff()` exist. (**VERIFIED** — types)
 - v1 SDK 1.19.5 has **no direct "swap model on current session" API**; fallback defaults to `session.fork()`. (**VERIFIED** — types)
 - v2 SDK 1.19.5 declares `client.v2.session.switchModel` (`POST /api/session/{sessionID}/model`), but whether the plugin runtime exposes it and whether it behaves correctly is **UNKNOWN**. `SdkV2SwitchModelAdapter` refuses to call it unless a verification record exists and `SessionRecovery` falls back to the verified fork path on failure. (**VERIFIED** code/tests; runtime **UNKNOWN**)
+- The opt-in live probe is `npm run probe:switch-model` (`scripts/probe-switch-model.mjs` + `src/fallback/switch-model-probe.ts`). It refuses to run unless `AUTHORIZED_TEST=true`, uses metadata-verified free models in an isolated temp workspace, checks that the same session ID reports model B with the remembered number, and deletes the session. Its result must be recorded under `docs/audits/` before enabling the adapter. (**VERIFIED** fake-client tests; live probe **NOT RUN**)
 
 ## 2. Checkpoint format (`RecoveryCheckpoint`)
 
