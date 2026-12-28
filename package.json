@@ -1,6 +1,6 @@
 {
   "name": "opencode-autopilot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Free model discovery, ranking and fallback for OpenCode",
   "type": "module",
