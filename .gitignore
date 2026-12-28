@@ -20,3 +20,5 @@ coverage/
 # Editor
 .vscode/
 .idea/
+
+update-counts.mjs
