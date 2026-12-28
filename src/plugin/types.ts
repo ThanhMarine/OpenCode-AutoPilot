@@ -4,8 +4,9 @@
  * Verified by loading a probe plugin from `.opencode/plugin/*.js`: the runtime
  * passes { client, project, worktree, directory, experimental_workspace,
  * serverUrl, $ } and calls `event` / `chat.params` hooks. Only the fields
- * AutoPilot needs are typed here, so no dependency on @opencode-ai/plugin is
- * required (the global install is an older 1.15.0).
+ * AutoPilot needs are typed here. `@opencode-ai/plugin` 1.19.5 is pinned as a
+ * project devDependency for SDK alignment, while these structural types keep
+ * the plugin independent of the older global 1.15.0 install.
  */
 
 export interface PluginModelRef {
@@ -35,6 +36,19 @@ export interface PluginError {
   data?: PluginErrorData;
 }
 
+export interface PluginMessagePart {
+  type: string;
+  text?: string;
+  tool?: string;
+  state?: {
+    status?: string;
+    input?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
 export interface PluginSessionMessage {
   info: {
     role?: 'user' | 'assistant';
@@ -43,7 +57,7 @@ export interface PluginSessionMessage {
     modelID?: string;
     error?: PluginError;
   };
-  parts: Array<{ type: string; text?: string }>;
+  parts: PluginMessagePart[];
 }
 
 export interface PluginEvent {

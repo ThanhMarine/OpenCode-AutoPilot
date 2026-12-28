@@ -1,57 +1,56 @@
 # Model Catalog & Free-Eligibility Evidence — OpenCode AutoPilot
 
-> Last updated: 2026-11-01 (Phase 1). Discovery evidence sourced from Phase 0 audit (`docs/ENVIRONMENT_AUDIT.md`).
+> Last updated: 2026-12-28 (Phase 1 hardening). Discovery metadata and provider rules verified against `docs/ENVIRONMENT_AUDIT.md`.
 
 ## 1. Discovery method
 
-| Provider | Source | Evidence label |
-|---|---|---|
-| OpenCode Zen | `opencode models` (installed v1.19.5) | VERIFIED (Phase 0) |
-| OpenRouter | `opencode models` (OpenCode's OpenRouter integration) | VERIFIED (Phase 0) |
-| Ollama Cloud | configured but **disabled** — no adapter implemented | OBSERVED |
+| Provider | Identity catalog | Pricing/capability metadata | Evidence label |
+|---|---|---|---|
+| OpenCode Zen | `opencode models` (installed v1.19.5) | `GET https://opencode.ai/inference/v1/models` | VERIFIED (2026-12-28 audit + fixture tests) |
+| OpenRouter | `opencode models` (OpenCode's OpenRouter integration) | `GET https://openrouter.ai/api/v1/models` | VERIFIED (2026-12-28 audit + fixture tests) |
+| Ollama Cloud | configured but **disabled** — no adapter implemented | none | OBSERVED |
 
-Catalog refresh: `ModelCatalog.ensureFresh(maxAgeMs=24h)` re-runs discovery when stale. (**VERIFIED** — `src/discovery/catalog.ts`)
+Catalog refresh: `ModelCatalog.ensureFresh(maxAgeMs=24h)` re-runs discovery when stale; provider metadata is cached for 60 s per adapter (`RemoteJsonCache`) with a 5 s request timeout. Metadata failures are cached for the same TTL and fail closed to **INELIGIBLE_UNKNOWN**, never paid. (**VERIFIED** — `src/discovery/providers/remote-metadata.ts`, `tests/provider-adapters.test.ts`)
 
-## 2. Scale (Phase 0 observation)
+> Live `discoverAll()` now requires network access to the two public metadata endpoints. Default unit tests inject fixture fetch functions and make no network calls.
 
-- `opencode/*` — ~70 models (includes `-free` variants)
-- `openrouter/*` — ~150 models (includes `:free` variants)
-- Total: 200+ models across 3 namespaces.
+## 2. Observed scale (2026-12-28 audit, pre-hardening snapshot)
 
-### Live refresh — 2026-11-02 (authorized verification)
-
-| Metric | Value |
+| Observation | Value |
 |---|---|
-| Total models discovered | **443** |
-| Free-eligible (`FreePolicy`) | **20** (7 Zen + 13 OpenRouter) |
-| Free-looking but ineligible | **0** |
-| Discovery wall time | **2,344 ms** (after shared CLI-catalog cache fix) |
+| `opencode models` CLI total | **495** (96 Zen + 367 OpenRouter + 32 disabled Ollama Cloud) |
+| Zen metadata API | **145** models; **10** zero-cost (9 `-free` + `big-pickle` without suffix) |
+| OpenRouter metadata API | **491** models; **14** `:free` IDs; **18** zero prompt+completion price (includes non-chat and `openrouter/free`) |
+| `ModelRegistry.discoverAll()` before hardening | 463 normalized models; 20 `FreePolicy`-eligible (8 Zen + 12 OpenRouter) |
 
-Full evidence: `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
+Sources: `docs/ENVIRONMENT_AUDIT.md` §4, `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`. These are snapshots, not guaranteed live counts; run discovery for current data.
 
 ## 3. Free-eligibility rules (enforced in code)
 
-| Provider | Eligible only if | Code |
+| Provider | Eligible only if | Rejected/unknown cases |
 |---|---|---|
-| OpenRouter | exact model ID ends with `:free` (or verified free router entry) | `providers/openrouter.ts` |
-| OpenCode Zen | `-free` suffix **and** present in hardcoded allowlist | `providers/opencode-zen.ts` |
-| Any | unknown pricing → **INELIGIBLE_UNKNOWN** | `eligibility/free-policy.ts` |
-| Any | paid → **INELIGIBLE_PAID**, never in any fallback path | `eligibility/free-policy.ts` |
+| OpenCode Zen (`providers/opencode-zen.ts`) | Metadata record exists; `cost.text.input.price` and `cost.text.output.price` are finite non-negative numbers and both `0`; `type === 'chat'` | Paid price (`>0`) → **INELIGIBLE_PAID**; missing/non-finite/negative price, missing record, non-chat type, or metadata API failure → **INELIGIBLE_UNKNOWN** |
+| OpenRouter (`providers/openrouter.ts`) | Metadata record exists; `pricing.prompt`/`pricing.completion` are finite non-negative and both `0`; model ID ends with `:free`; text→text modality | Paid price (`>0`) → **INELIGIBLE_PAID**; zero-price non-`:free` model, dynamic `openrouter/free` router, non-text model, missing record, or metadata API failure → **INELIGIBLE_UNKNOWN** |
+| Any (`eligibility/free-policy.ts`) | `pricing === 'free'` and `freeStatus.status === 'ELIGIBLE'` | Unknown pricing → **INELIGIBLE_UNKNOWN**; paid → **INELIGIBLE_PAID**, never in any fallback path |
 
-Every classification stores `verifiedAt` + `method` (`catalog-suffix` / `allowlist` / `api-verification` / `manual`). (**VERIFIED**)
+Every classification records `verifiedAt` and `method` (`api-verification` for these adapters; `manual` for unverified plugin-session models). Suffix alone is **not** trusted: `normalizeSessionModel` marks an active session model unknown until it matches fresh metadata-verified candidates. (**VERIFIED** — `tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`)
 
-## 4. Sample of explicitly free models observed (Phase 0)
+## 4. Capability metadata imported
 
-**OpenCode Zen (`-free` allowlist):**
-`beam-free`, `flint-40b-free`, `deepseek-v4.1-flash-free`, `glm-5.3-flash-free`, `mimo-v2.6-flash-free`, `nemotron-3.5-lightning-free`, `nemotron-3.5-super-vl-free`
+| Field | Zen source | OpenRouter source |
+|---|---|---|
+| `contextWindow` | `limit.context` | `context_length` or `top_provider.context_length` |
+| `maxOutputTokens` | `limit.output` | `top_provider.max_completion_tokens` |
+| `supportsTools` | `capabilities.tools.supported` | `supported_parameters` includes `tools` |
+| `supportsReasoning` | `capabilities.reasoning.supported` | `supported_parameters` includes `reasoning` (or `reasoning` field presence) |
+| `inputModalities` | `modalities.input` | `architecture.input_modalities` |
 
-**OpenRouter (`:free` suffix):**
-`nvidia/nemotron-3-ultra-550b-a55b:free`, `nvidia/nemotron-3.5-lightning:free`, `google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free`, `liquid/lfm-2.5-2.6b:free`, `thinkingmachines/inkling:free`, `thinkingmachines/inkling-small:free`, `recursive/flint-v1.0:free`, `xingchen-agi/xing4.0-29b-a4b:free`, plus `openrouter/free` dynamic router (evaluated separately per policy — its selected model varies per request).
+Missing values stay `undefined` and are treated as unknown by the capability ranker; they are never fabricated. (**VERIFIED** — `ModelRegistry` pass-through and `tests/provider-adapters.test.ts`)
 
-> This is a Phase 0 snapshot, not a live query. Run discovery (`ModelRegistry.discoverAll()`) for current data; availability is **never** inferred from catalog presence.
+## 5. Honest limitations
 
-## 5. Known limitations (honest status)
-
-- Quota/rate-limit signals per model: **UNKNOWN** until live verification is authorized (`AUTHORIZED_TEST=true`).
+- Metadata endpoints are public snapshots and can change or be unavailable; a failed fetch makes models ineligible for automatic fallback until metadata recovers.
+- `verifiedAt` is stamped at verification time, not a live request/quota check; catalog presence and availability remain separate facts.
+- Quota/rate-limit signals per model: **UNKNOWN** until authorized live capture (`AUTHORIZED_TEST=true`).
 - Capability ranking uses metadata-derived dimensions only — **no benchmark scores are assigned or implied**. (**VERIFIED**)
-- Stale free-pricing: recheck interval 24h (`verification.ts recheckIntervalMs`). (**VERIFIED**)
+- v2 `session.switchModel` is typed in SDK 1.19.5 but runtime exposure/behavior to the plugin is **UNKNOWN** pending an authorized live probe.

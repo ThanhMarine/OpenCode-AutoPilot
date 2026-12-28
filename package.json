@@ -10,13 +10,15 @@
     "test:watch": "vitest",
     "lint": "eslint src/**/*.ts",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm run lint && npm run build && npm test",
+    "docs:check": "node scripts/check-docs.mjs",
+    "verify": "npm run typecheck && npm run lint && npm run build && npm run docs:check && npm test",
     "clean": "rm -rf dist"
   },
   "dependencies": {
     "@opencode-ai/sdk": "^1.19.5"
   },
   "devDependencies": {
+    "@opencode-ai/plugin": "^1.19.5",
     "@types/node": "^20.14.0",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",

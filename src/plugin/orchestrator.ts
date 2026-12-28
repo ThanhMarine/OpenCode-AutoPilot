@@ -1,8 +1,9 @@
-import type { NormalizedModel, FreeVerificationResult } from '../discovery/types.js';
+import type { NormalizedModel } from '../discovery/types.js';
 import type { AvailabilityMonitor } from '../availability/monitor.js';
 import type { FallbackPolicy } from '../fallback/policy.js';
 import type { SessionRecovery } from '../fallback/recovery.js';
 import type { CheckpointStore } from '../state/checkpoint-store.js';
+import type { RuntimeStateStore } from '../state/runtime-state.js';
 import type { ForkMode } from '../fallback/forker.js';
 import type { GoalTracker } from '../orchestration/tracker.js';
 import type {
@@ -61,6 +62,7 @@ export interface OrchestratorDeps {
   notify: (message: string, variant: ToastVariant, title?: string) => Promise<void>;
   log: (level: 'debug' | 'info' | 'warn' | 'error', message: string, extra?: Record<string, unknown>) => Promise<void>;
   goalTracker?: GoalTracker;
+  runtimeState?: RuntimeStateStore;
   now?: () => number;
   config?: Partial<OrchestratorConfig>;
 }
@@ -79,6 +81,35 @@ export interface OrchestratorOutcome {
 interface KnownModel {
   ref: PluginModelRef;
   agent?: string;
+}
+
+/**
+ * Represents the active session model without claiming free eligibility from
+ * its name alone. A model is only ELIGIBLE when it matches a freshly
+ * metadata-verified candidate returned by discovery.
+ */
+export function normalizeSessionModel(ref: PluginModelRef): NormalizedModel {
+  const id = `${ref.providerID}/${ref.modelID}`;
+  const looksFree = ref.modelID.endsWith(':free') || ref.modelID.endsWith('-free');
+  return {
+    id,
+    provider: ref.providerID,
+    providerModelId: ref.modelID,
+    displayName: ref.modelID,
+    pricing: 'unknown',
+    freeStatus: {
+      modelId: id,
+      provider: ref.providerID,
+      status: 'INELIGIBLE_UNKNOWN',
+      evidence: looksFree
+        ? 'active model has a free-looking suffix, but pricing was not verified against fresh provider metadata'
+        : 'active session model pricing was not verified against fresh provider metadata',
+      verifiedAt: new Date().toISOString(),
+      method: 'manual'
+    },
+    discoveredAt: new Date().toISOString(),
+    rawEvidence: { source: 'plugin-session', looksFree }
+  };
 }
 
 /**
@@ -105,12 +136,17 @@ export class PluginFallbackOrchestrator {
     this.config = { ...DEFAULT_CONFIG, ...deps.config };
     this.now = deps.now ?? (() => Date.now());
     this.goalTracker = deps.goalTracker;
+    this.restoreRuntimeState();
   }
 
   rememberModel(sessionID: string, model: { id?: string; providerID: string; modelID?: string }, agent?: string): void {
     const modelID = model.modelID ?? model.id;
     if (!modelID) return;
     this.knownModels.set(sessionID, { ref: { providerID: model.providerID, modelID }, agent });
+    this.persistRuntimeSnapshot({
+      modelId: `${model.providerID}/${modelID}`,
+      sessionId: sessionID
+    });
   }
 
   async handleSessionError(event: PluginEvent): Promise<OrchestratorOutcome> {
@@ -124,8 +160,12 @@ export class PluginFallbackOrchestrator {
     }
 
     const classified = classifyErrorSignals(this.errorSignals(event.properties?.error));
-    console.error('[AutoPilot:orchestrator]', 'Classified error:', classified.state, classified.reason, classified.ignore ? '(ignored)' : '');
     if (classified.ignore) {
+      await this.deps.log('info', 'Ignored non-recoverable session error', {
+        sessionID,
+        state: classified.state,
+        reason: classified.reason
+      });
       return { action: 'IGNORED', reason: classified.reason };
     }
 
@@ -147,23 +187,32 @@ export class PluginFallbackOrchestrator {
         return { action: 'PAUSE', reason };
       }
 
-      const currentModel = this.toNormalizedModel(known.ref);
+      const activeModel = normalizeSessionModel(known.ref);
       const attempts = this.attemptsBySession.get(sessionID) ?? 0;
-      const context = this.buildContext(sessionID, currentModel, attempts, messages);
+      const initialContext = this.buildContext(sessionID, activeModel, attempts, messages);
 
-      this.deps.monitor.recordFailure(currentModel.id, currentModel.provider, classified.state, classified.reason);
+      this.deps.monitor.recordFailure(activeModel.id, activeModel.provider, classified.state, classified.reason);
 
       let candidates: NormalizedModel[];
       try {
         candidates = await this.getCandidates();
       } catch (error) {
-        const checkpoint = this.deps.recovery.createCheckpoint(context, currentModel, sessionID);
+        const checkpoint = this.deps.recovery.createCheckpoint(initialContext, activeModel, sessionID);
         this.deps.store.save(checkpoint);
         const reason = `Free-model discovery failed (${(error as Error).message}); task paused with checkpoint`;
         await this.deps.log('error', reason);
         await this.deps.notify(reason, 'error', 'AutoPilot paused');
         return { action: 'PAUSE', reason };
       }
+
+      // Only adopt richer metadata/free verification when the active model is
+      // present in the freshly discovered, metadata-verified candidate set.
+      const currentModel =
+        candidates.find(candidate => candidate.id === activeModel.id) ?? activeModel;
+      const context =
+        currentModel === activeModel
+          ? initialContext
+          : { ...initialContext, originalModel: currentModel };
 
       const engine = new FallbackEngine(
         this.deps.policy,
@@ -188,6 +237,11 @@ export class PluginFallbackOrchestrator {
 
       if (result.action === 'FALLBACK' && result.newModel && result.newSessionId) {
         this.attemptsBySession.set(result.newSessionId, attempts + 1);
+        this.persistRuntimeSnapshot({
+          modelId: result.newModel.id,
+          sessionId: result.newSessionId,
+          attempts: attempts + 1
+        });
         await this.deps.log('info', 'Fallback session forked', {
           sourceSessionId: sessionID,
           forkedSessionId: result.newSessionId,
@@ -218,6 +272,11 @@ export class PluginFallbackOrchestrator {
         const checkpoint =
           result.checkpoint ?? this.deps.recovery.createCheckpoint(context, currentModel, sessionID);
         this.deps.store.save(checkpoint);
+        this.persistRuntimeSnapshot({
+          modelId: currentModel.id,
+          sessionId: sessionID,
+          attempts
+        });
         const reason = `All free alternatives are cooling down; task paused. ${result.reason}`;
         await this.deps.log('warn', reason);
         await this.deps.notify(reason, 'warning', 'AutoPilot');
@@ -226,6 +285,11 @@ export class PluginFallbackOrchestrator {
       }
 
       const reason = result.reason || 'No recoverable free model remains';
+      this.persistRuntimeSnapshot({
+        modelId: currentModel.id,
+        sessionId: sessionID,
+        attempts
+      });
       await this.deps.log('warn', `Fallback paused: ${reason}`);
       await this.deps.notify(`Task paused and state preserved: ${reason}`, 'warning', 'AutoPilot paused');
       this.recordFailure(sessionID, reason, 'blocked');
@@ -292,39 +356,6 @@ export class PluginFallbackOrchestrator {
     return null;
   }
 
-  private toNormalizedModel(ref: PluginModelRef): NormalizedModel {
-    const id = `${ref.providerID}/${ref.modelID}`;
-    const explicitFree = ref.modelID.endsWith(':free') || ref.modelID.endsWith('-free');
-    const freeStatus: FreeVerificationResult = explicitFree
-      ? {
-          modelId: id,
-          provider: ref.providerID,
-          status: 'ELIGIBLE',
-          evidence: 'explicit free suffix observed in the active session',
-          verifiedAt: new Date().toISOString(),
-          method: 'catalog-suffix'
-        }
-      : {
-          modelId: id,
-          provider: ref.providerID,
-          status: 'INELIGIBLE_UNKNOWN',
-          evidence: 'active session model has no explicit free indicator',
-          verifiedAt: new Date().toISOString(),
-          method: 'manual'
-        };
-
-    return {
-      id,
-      provider: ref.providerID,
-      providerModelId: ref.modelID,
-      displayName: ref.modelID,
-      pricing: explicitFree ? 'free' : 'unknown',
-      freeStatus,
-      discoveredAt: new Date().toISOString(),
-      rawEvidence: { source: 'plugin-session' }
-    };
-  }
-
   private buildContext(
     sessionID: string,
     currentModel: NormalizedModel,
@@ -343,18 +374,148 @@ export class PluginFallbackOrchestrator {
     fallbackAttempts: number;
   } {
     const goal = this.lastUserText(messages) ?? `Resume the interrupted task in session ${sessionID}`;
+    const turn = this.currentTurnMessages(messages);
     return {
       taskGoal: goal,
       constraints: { freeOnly: true, noPaidModels: true, source: 'opencode-plugin' },
       currentPlan: [],
-      completedWork: [],
+      completedWork: this.extractCompletedWork(turn),
       pendingWork: ['Continue the interrupted request from the forked session'],
-      changedFiles: [],
-      testStatus: 'unknown',
+      changedFiles: this.extractChangedFiles(turn),
+      testStatus: this.extractTestStatus(turn),
       originalModel: currentModel,
       originalSessionId: sessionID,
       fallbackAttempts
     };
+  }
+
+  private currentTurnMessages(messages: PluginSessionMessage[]): PluginSessionMessage[] {
+    let start = 0;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i]?.info.role === 'user') {
+        start = i + 1;
+        break;
+      }
+    }
+    return messages.slice(start);
+  }
+
+  private extractCompletedWork(turn: PluginSessionMessage[]): string[] {
+    const seen = new Set<string>();
+    const work: string[] = [];
+    for (const message of turn) {
+      if (message.info.role !== 'assistant') continue;
+      for (const part of message.parts) {
+        if (part.type !== 'text' || typeof part.text !== 'string') continue;
+        const text = part.text.trim();
+        if (!text || seen.has(text)) continue;
+        seen.add(text);
+        work.push(text.length > 300 ? `${text.slice(0, 297)}...` : text);
+        if (work.length >= 5) return work;
+      }
+    }
+    return work;
+  }
+
+  private extractChangedFiles(turn: PluginSessionMessage[]): string[] {
+    const files = new Set<string>();
+    const addCandidate = (value: unknown): void => {
+      if (typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 300) {
+        files.add(value.trim());
+      } else if (Array.isArray(value)) {
+        for (const item of value) addCandidate(item);
+      }
+    };
+
+    for (const message of turn) {
+      if (message.info.role !== 'assistant') continue;
+      for (const part of message.parts) {
+        if (part.type !== 'tool') continue;
+        if (
+          typeof part.tool === 'string' &&
+          !/^(edit|write|patch|multiedit|apply_patch|create|delete)/i.test(part.tool)
+        ) {
+          continue;
+        }
+        for (const source of [part.state?.input, part.state?.metadata]) {
+          if (!source) continue;
+          for (const key of ['filePath', 'path', 'file', 'files']) {
+            addCandidate(source[key]);
+          }
+        }
+        if (files.size >= 20) return [...files];
+      }
+    }
+    return [...files];
+  }
+
+  private extractTestStatus(turn: PluginSessionMessage[]): 'passing' | 'failing' | 'unknown' {
+    let status: 'passing' | 'failing' | 'unknown' = 'unknown';
+    for (const message of turn) {
+      if (message.info.role !== 'assistant') continue;
+      for (const part of message.parts) {
+        if (part.type !== 'tool') continue;
+        const raw = part.state?.metadata?.['testStatus'];
+        if (typeof raw !== 'string') continue;
+        const lower = raw.toLowerCase();
+        if (lower === 'passing' || lower === 'pass') status = 'passing';
+        else if (lower === 'failing' || lower === 'fail') status = 'failing';
+      }
+    }
+    return status;
+  }
+
+  private restoreRuntimeState(): void {
+    const state = this.deps.runtimeState?.getState();
+    if (!state) return;
+
+    if (state.activeSessionId && state.activeModelId) {
+      const slash = state.activeModelId.indexOf('/');
+      if (slash > 0 && slash < state.activeModelId.length - 1) {
+        this.knownModels.set(state.activeSessionId, {
+          ref: {
+            providerID: state.activeModelId.slice(0, slash),
+            modelID: state.activeModelId.slice(slash + 1)
+          }
+        });
+      }
+    }
+
+    if (state.activeSessionId && state.fallbackAttempts > 0) {
+      this.attemptsBySession.set(state.activeSessionId, state.fallbackAttempts);
+    }
+
+    for (const status of state.statuses) {
+      this.deps.monitor.setStatus(status);
+    }
+  }
+
+  private persistRuntimeSnapshot(active?: {
+    modelId: string;
+    sessionId: string;
+    attempts?: number;
+  }): void {
+    const state = this.deps.runtimeState;
+    if (!state) return;
+    if (active) {
+      state.setActive(active.modelId, active.sessionId);
+      if (active.attempts !== undefined) state.setFallbackAttempts(active.attempts);
+    }
+    state.setStatuses(this.deps.monitor.getAllStatuses());
+    this.saveRuntimeState();
+  }
+
+  private saveRuntimeState(): void {
+    const state = this.deps.runtimeState;
+    if (!state) return;
+    try {
+      state.save();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      void this.deps
+        .log('warn', 'Failed to persist runtime state', { error: message })
+        .catch(() => undefined);
+    }
   }
 
   private lastUserText(messages: PluginSessionMessage[]): string | null {
@@ -387,6 +548,10 @@ export class PluginFallbackOrchestrator {
     messages: PluginSessionMessage[]
   ): Promise<boolean> {
     if (!this.config.autoContinue) return false;
+    if (this.deps.runtimeState?.hasAutoContinued(forkedSessionId)) {
+      await this.deps.log('warn', 'Auto-continue refused: resume was already sent for this session');
+      return false;
+    }
     if (this.hasToolParts(messages)) {
       await this.deps.log('warn', 'Auto-continue refused: the failed turn already contains tool parts');
       return false;
@@ -406,6 +571,10 @@ export class PluginFallbackOrchestrator {
         await this.deps.log('warn', 'Auto-continue prompt returned an error');
         return false;
       }
+      if (this.deps.runtimeState) {
+        this.deps.runtimeState.markAutoContinued(forkedSessionId);
+        this.saveRuntimeState();
+      }
       return true;
     } catch (error) {
       await this.deps.log('warn', `Auto-continue failed: ${(error as Error).message}`);
@@ -424,6 +593,10 @@ export class PluginFallbackOrchestrator {
   }
 
   recordRequest(sessionId: string, text?: string, messageId?: string): void {
+    if (this.deps.runtimeState) {
+      this.deps.runtimeState.setTaskGoal(text ? text.slice(0, 500) : null);
+      this.saveRuntimeState();
+    }
     if (!this.goalTracker) return;
     this.goalTracker.recordRequest({ sessionId, text, messageId });
   }

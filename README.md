@@ -2,7 +2,7 @@
 
 **OpenCode AutoPilot** is a planned companion/orchestration layer for OpenCode. Its initial objective is to make Vibe Coding sessions more resilient by discovering eligible free models, evaluating their suitability and availability, and switching safely when a model cannot continue a task.
 
-> **Project status:** Phases 0, 1, 1.2, 2 and 3-core implemented — free-only model discovery/ranking/fallback/recovery, the live plugin entry point, goal/task orchestration and the Skill Manager (registry, discovery, matching, compatibility, approval-gated activation, usage tracking, rollback and untrusted-content scanning) - **487 tests** plus live verification on 2026-11-02/03/06 (real SDK session fork, `opencode serve` orchestration, plugin auto-load, live turn tracking, real 25-skill root discovery and content scan). Enhancements completed: usage persistence, cache/freshness, semantic content analysis.  
+> **Project status:** Phases 0, 1, 1.2, 2 and 3-core implemented — free-only model discovery/ranking/fallback/recovery, the live plugin entry point, goal/task orchestration and the Skill Manager (registry, discovery, matching, compatibility, approval-gated activation, usage tracking, rollback and untrusted-content scanning) - **540 tests across 31 suites** plus live verification on 2026-11-02/03/06 (real SDK session fork, `opencode serve` orchestration, plugin auto-load, live turn tracking, real 25-skill root discovery and content scan). Enhancements completed: usage persistence, cache/freshness, semantic content analysis. Phase 1 hardening completed 2026-12-28: fixed plugin shim and pinned `@opencode-ai/plugin` 1.19.5, metadata-backed free pricing verification for Zen/OpenRouter, capability metadata ranking inputs, sanitized logging and truthful retry classification, async availability verifier, durable runtime-state wiring with restart-safe auto-continue, and a modular v2 `switchModel` adapter that stays disabled until a live probe verifies it. Live v2/quota/mid-flight probes remain **UNKNOWN** (not run).  
 > **Project directory:** `H:\OpenCode-AutoPilot`  
 > **Important:** Features described as planned are not necessarily implemented.
 
@@ -140,31 +140,38 @@ The project is developed in small, reviewable phases. AI Coders must read `Build
 |---|---|---|
 | Phase 0 | Verify environment, providers, models and installed-version extension capabilities | **Complete — verified 2026-11-01** |
 | Phase 1 | Model catalog, free eligibility, availability, fallback and task recovery | **Complete — 206 tests + live verification 2026-11-02 (incl. real `SdkSessionForker` and plugin entry)** |
+| Phase 1 hardening | Shim/SDK alignment, metadata pricing, sanitization, async verifier, durable state, switchModel adapter | **Complete — code + tests 2026-12-28 (540 tests / 31 suites); live v2/quota/mid-flight probes UNKNOWN** |
 | Phase 1.2 | Inventory installed Skills and identify practical uses | **Complete — verified 2026-11-02 (25 skills)** |
 | Phase 2 | Goal and task orchestration | **Complete — live-verified 2026-11-03 and 2026-11-06 (goal/task model, completion gate, approvals, store, turn tracking, evidence, TUI toasts, read-only status tool)** |
 | Phase 3 | Skill Manager | **Core complete — 2026-11-06 (145 tests; registry, read-only discovery, matching, compatibility, approval-gated activation, usage tracking, disable/rollback, secret isolation, content scan)** |
 
 ### Immediate next action
 
-Phases 0, 1, 1.2, 2 and 3 are complete. Phase 3 core is implemented and real-root verified: 25 skills discovered with 0 errors and 0 high-risk content findings (`docs/SKILL_MANAGER.md`, `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`). Remaining work is enhancement-only: all three planned enhancements (usage persistence, cache/freshness, semantic analysis) are implemented; Phase 1 caveats remain (mid-flight interruption PARTIAL; quota-exhaustion detection and a captured real structured `session.error` payload UNKNOWN). No next phase is approved. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
+Phases 0, 1, 1.2, 2 and 3 are complete. Phase 3 core is implemented and real-root verified: 25 skills discovered with 0 errors and 0 high-risk content findings (`docs/SKILL_MANAGER.md`, `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`). Phase 1 hardening (approved 2026-12-28) is implemented and unit/integration-tested; see `docs/ENVIRONMENT_AUDIT.md` §9 and `docs/RELEASE.md`. Remaining work is evidence-only and requires explicit `AUTHORIZED_TEST=true`: live v2 `session.switchModel` probe, real quota-exhaustion/mid-flight capture, and a real structured `session.error` payload variant. No next phase is approved. Live evidence for Phase 1 is in `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md`.
 
 ### Using the plugin
 
 Build the project, then load the built entry point from your own project:
 
 ```js
-// .opencode/plugin/autopilot.js
-export { AutoPilotPlugin as default } from 'file:///H:/OpenCode-AutoPilot/dist/plugin/index.js';
+// .opencode/plugin/autopilot.mjs in this repository
+import { AutoPilotPlugin } from '../../dist/plugin/index.js';
+export default AutoPilotPlugin;
+
+// In another project, use an absolute path to the built entry instead:
+// import { AutoPilotPlugin } from 'file:///H:/OpenCode-AutoPilot/dist/plugin/index.js';
 ```
 
 Runtime behavior:
 
-- Listens for `session.error` events (rate limit, quota, auth, provider outage, model unavailable).
-- Discovers free-eligible candidates, forks the failed session with the real SDK, saves a checkpoint, and notifies you.
+- Listens for `session.error` events (rate limit, quota, auth, provider outage, model unavailable) and `session.status` retries (actual retry message, no invented status code).
+- Discovers free-eligible candidates using provider metadata (`cost`/`pricing`, type, modalities, capabilities); network/metadata failure fails closed to unknown, never paid.
+- Forks the failed session with the real SDK, saves a checkpoint, persists runtime state, and notifies you.
 - Does **not** replay the failed request by default, so tool side effects are never duplicated.
-- `AUTOPILOT_AUTO_CONTINUE=true` opts into continuation; it is refused when the failed assistant turn already ran tools.
+- `AUTOPILOT_AUTO_CONTINUE=true` opts into continuation; it is refused when the failed assistant turn already ran tools and is recorded so a restart does not send a duplicate resume.
 - `AUTOPILOT_DISABLED=true` disables the plugin.
-- Checkpoints are written to `<project>/.opencode-autopilot/checkpoints.json` (gitignored by this repo).
+- Checkpoints and runtime state are written to `<project>/.opencode-autopilot/checkpoints.json` and `runtime-state.json` (gitignored by this repo).
+- v2 `session.switchModel` is wired only through an opt-in adapter that requires a runtime-verified probe; the default remains the verified fork path.
 - The user's `opencode.json(c)` is never modified.
 
 ## 8. Security and configuration rules

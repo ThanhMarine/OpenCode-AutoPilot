@@ -29,6 +29,26 @@ describe('createLogger', () => {
     expect(entries[0]?.fields?.count).toBe(3);
   });
 
+  it('redacts nested objects, arrays and sensitive keys', () => {
+    const entries: Array<{ fields?: Record<string, unknown> }> = [];
+    const logger = createLogger({ now: () => AT, sink: e => entries.push(e as never) });
+
+    logger.warn('failure', {
+      response: {
+        headers: { authorization: 'Bearer top-secret-token-value', accept: 'application/json' },
+        body: 'api_key=sk-supersecret123456',
+        nested: [{ note: 'password: hunter2hunter2' }]
+      }
+    });
+
+    const serialized = JSON.stringify(entries[0]?.fields);
+    expect(serialized).not.toContain('top-secret-token-value');
+    expect(serialized).not.toContain('sk-supersecret123456');
+    expect(serialized).not.toContain('hunter2hunter2');
+    expect(serialized).toContain('application/json');
+    expect(serialized).toContain('[REDACTED]');
+  });
+
   it('supports correlation ids', () => {
     const entries: Array<{ correlationId?: string }> = [];
     const logger = createLogger({ now: () => AT, correlationId: 'corr_1', sink: e => entries.push(e as never) });

@@ -8,13 +8,16 @@ import { FallbackPolicy } from '../fallback/policy.js';
 import { SessionRecovery } from '../fallback/recovery.js';
 import { SdkSessionForker } from '../fallback/forker.js';
 import { CheckpointStore } from '../state/checkpoint-store.js';
+import { RuntimeStateStore } from '../state/runtime-state.js';
 import { createGoalTracker } from '../orchestration/tracker.js';
 import { buildProgressReport } from '../orchestration/goal.js';
 import type { GoalRecord } from '../orchestration/types.js';
 import { PluginFallbackOrchestrator } from './orchestrator.js';
-import { createLogger } from '../observability/logger.js';
+import { createLogger, sanitizeLogFields } from '../observability/logger.js';
 import { MetricsCollector } from '../observability/metrics.js';
+import { redactSensitiveText } from '../skills/redact.js';
 import type {
+  PluginEvent,
   PluginFactory,
   PluginHooks,
   PluginInputLike,
@@ -47,6 +50,43 @@ async function discoverFreeCandidates(): Promise<NormalizedModel[]> {
   return new CapabilityRanker({ category: 'coding' }).rank(free).map(entry => entry.model);
 }
 
+export interface PluginRetryStatus {
+  type?: string;
+  message?: string;
+  attempt?: number;
+  next?: number;
+}
+
+/**
+ * Convert an OpenCode `session.status` retry into the same event shape used by
+ * the fallback orchestrator without inventing an HTTP status code or quota
+ * classification. The provider's actual message is preserved so the shared
+ * classifier can decide between rate limit, quota, auth or provider failure.
+ */
+export function retryStatusToErrorEvent(
+  sessionID: string,
+  status: PluginRetryStatus
+): PluginEvent {
+  const message =
+    typeof status.message === 'string' && status.message.trim().length > 0
+      ? status.message
+      : 'Provider requested a retry';
+
+  return {
+    type: 'session.error',
+    properties: {
+      sessionID,
+      error: {
+        name: 'SessionStatusRetry',
+        data: {
+          message,
+          isRetryable: true
+        }
+      }
+    }
+  };
+}
+
 function formatGoalStatus(goal: GoalRecord): string {
   const report = buildProgressReport(goal);
   const lines: string[] = [
@@ -76,11 +116,12 @@ function formatGoalStatus(goal: GoalRecord): string {
 /**
  * OpenCode plugin entry point.
  *
- * Load it from `.opencode/plugin/autopilot.js` (or a configured plugin path).
+ * Load it from `.opencode/plugin/autopilot.mjs` (or a configured plugin path).
  * It reacts to provider failures with the real SDK session fork, persists a
- * checkpoint, and notifies the user. Automatic re-issue of the request is
- * opt-in (`AUTOPILOT_AUTO_CONTINUE=true`) and is refused when the failed turn
- * already executed tools, to avoid duplicate side effects.
+ * checkpoint and durable runtime state, and notifies the user. Automatic
+ * re-issue of the request is opt-in (`AUTOPILOT_AUTO_CONTINUE=true`), refused
+ * when the failed turn already executed tools, and recorded so a restart does
+ * not send the same resume prompt twice.
  */
 export const AutoPilotPlugin: PluginFactory = async (
   input: PluginInputLike,
@@ -106,6 +147,9 @@ export const AutoPilotPlugin: PluginFactory = async (
   const store = new CheckpointStore({
     filePath: join(input.directory, '.opencode-autopilot', 'checkpoints.json')
   });
+  const runtimeState = new RuntimeStateStore({
+    filePath: join(input.directory, '.opencode-autopilot', 'runtime-state.json')
+  });
 
   const metrics = new MetricsCollector();
   const obsLogger = createLogger({ minLevel: 'info' });
@@ -115,22 +159,27 @@ export const AutoPilotPlugin: PluginFactory = async (
     message: string,
     extra?: Record<string, unknown>
   ): Promise<void> => {
-    // Always write to console so it's visible in OpenCode's stderr output.
+    // Always write to console so it is visible in OpenCode's stderr output.
+    // Every path is sanitized before it reaches console or the app log.
+    const safeMessage = redactSensitiveText(message);
+    const safeExtra = extra ? sanitizeLogFields(extra) : undefined;
+    const hasExtra = safeExtra !== undefined && Object.keys(safeExtra).length > 0;
     const prefix = `[AutoPilot:${level}]`;
+    const payload = hasExtra ? JSON.stringify(safeExtra) : '';
     if (level === 'error') {
-      console.error(prefix, message, extra ? JSON.stringify(extra) : '');
+      console.error(prefix, safeMessage, payload);
     } else if (level === 'warn') {
-      console.warn(prefix, message, extra ? JSON.stringify(extra) : '');
+      console.warn(prefix, safeMessage, payload);
     } else {
-      console.log(prefix, message, extra ? JSON.stringify(extra) : '');
+      console.log(prefix, safeMessage, payload);
     }
     try {
       await input.client.app?.log?.({
         body: {
           service: 'opencode-autopilot',
           level,
-          message,
-          ...(extra ? { extra } : {})
+          message: safeMessage,
+          ...(hasExtra ? { extra: safeExtra } : {})
         }
       });
     } catch {
@@ -143,15 +192,23 @@ export const AutoPilotPlugin: PluginFactory = async (
     variant: ToastVariant,
     title = 'AutoPilot'
   ): Promise<void> => {
+    const safeMessage = redactSensitiveText(message);
     try {
       await input.client.tui?.showToast?.({
-        body: { title, message, variant, duration: 8000 }
+        body: { title, message: safeMessage, variant, duration: 8000 }
       });
     } catch {
       // Headless/server mode has no TUI; the app log still records the event.
     }
-    await log(variant === 'error' ? 'error' : variant === 'warning' ? 'warn' : 'info', message);
+    await log(variant === 'error' ? 'error' : variant === 'warning' ? 'warn' : 'info', safeMessage);
   };
+
+  const runtimeLoad = runtimeState.load();
+  if (!runtimeLoad.ok) {
+    await log('warn', 'Runtime state load failed; starting with fresh state', {
+      reason: runtimeLoad.reason
+    });
+  }
 
   const goalTracker = trackGoals
     ? createGoalTracker({ directory: input.directory, goalId: 'default' })
@@ -167,6 +224,7 @@ export const AutoPilotPlugin: PluginFactory = async (
     recovery,
     notify,
     log,
+    runtimeState,
     ...(goalTracker ? { goalTracker } : {}),
     config: { autoContinue }
   });
@@ -197,36 +255,39 @@ export const AutoPilotPlugin: PluginFactory = async (
       }
       if (event.type === 'session.error') {
         metrics.increment('errors.handled');
-        console.error('[AutoPilot:session.error]', 'Received session.error event', JSON.stringify(event.properties ?? {}));
-        obsLogger.warn('session error handled', { type: event.type, properties: event.properties });
+        const sessionID = event.properties?.sessionID;
+        const error = event.properties?.error;
+        await log('warn', 'session.error received', {
+          ...(sessionID ? { sessionID } : {}),
+          ...(error?.name ? { errorName: error.name } : {}),
+          ...(error?.data?.statusCode !== undefined
+            ? { statusCode: error.data.statusCode }
+            : {})
+        });
+        obsLogger.warn('session error handled', {
+          type: event.type,
+          ...(sessionID ? { sessionID } : {}),
+          ...(error?.name ? { errorName: error.name } : {})
+        });
         await orchestrator.handleSessionError(event);
-        console.log('[AutoPilot:session.error]', 'handleSessionError completed');
         return;
       }
       if (event.type === 'session.status') {
         const sessionID = event.properties?.sessionID;
-        const status = event.properties?.['status'] as { type?: string; message?: string } | undefined;
+        const status = event.properties?.['status'] as PluginRetryStatus | undefined;
         if (sessionID && status?.type === 'retry') {
           metrics.increment('errors.handled');
-          console.error('[AutoPilot:session.status]', 'Received retry status event', JSON.stringify(event.properties ?? {}));
-          obsLogger.warn('session status retry', { sessionID, status });
-          // Synthesize a session.error event for the orchestrator
-          const syntheticEvent = {
-            type: 'session.error',
-            properties: {
-              sessionID,
-              error: {
-                name: 'QuotaExhaustedError',
-                data: {
-                  message: status.message ?? 'Free usage limit reached',
-                  statusCode: 429,
-                  isRetryable: true
-                }
-              }
-            }
-          };
-          await orchestrator.handleSessionError(syntheticEvent as Parameters<typeof orchestrator.handleSessionError>[0]);
-          console.log('[AutoPilot:session.status]', 'handleSessionError completed for retry');
+          await log('warn', 'session.status retry received', {
+            sessionID,
+            ...(status.attempt !== undefined ? { attempt: status.attempt } : {}),
+            ...(status.next !== undefined ? { next: status.next } : {})
+          });
+          obsLogger.warn('session status retry', {
+            sessionID,
+            ...(status.attempt !== undefined ? { attempt: status.attempt } : {}),
+            ...(status.next !== undefined ? { next: status.next } : {})
+          });
+          await orchestrator.handleSessionError(retryStatusToErrorEvent(sessionID, status));
         }
       }
     },

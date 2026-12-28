@@ -1,22 +1,29 @@
 # Release Checklist - OpenCode AutoPilot
 
-> **Status:** Working baseline (Phases 0-3 core complete; observability added 2026-11-06).
+> **Status:** Working baseline (Phases 0-3 core complete; Phase 1 hardening completed 2026-12-28).
 > **Rule:** Do not mark an item complete without a reproducible check or evidence reference.
 
 ## 1. Pre-release gate (must all pass)
 
-- [ ] `npm run verify` exits 0 (typecheck, lint, build, test).
-- [ ] Test count recorded: **497/497 across 26 suites** (update if changed).
-- [ ] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`).
-- [ ] No credentials printed in logs/reports (`src/observability/logger.ts` redaction).
-- [ ] User config is never overwritten without backup (checkpoint-store pattern).
+- [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-28.
+- [x] Test count recorded: **540/540 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
+- [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
+- [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
+- [x] User config is never overwritten without backup (checkpoint-store pattern).
+- [x] Plugin shim smoke test passes and built entry imports cleanly (`tests/plugin-shim.test.ts`).
 
 ## 2. Packaging
 
-- [ ] `npm run build` produces `dist/` with no errors.
-- [ ] Plugin entry `dist/plugin/index.js` loads in a real host session (verified 2026-11-06).
-- [ ] `.opencode/plugin/autopilot.js` shim points at the built entry.
-- [ ] No secrets in `dist/` or committed artifacts.
+- [x] `npm run build` produces `dist/` with no errors.
+- [x] Plugin entry `dist/plugin/index.js` loads in a real host session (verified 2026-11-06).
+- [x] `.opencode/plugin/autopilot.mjs` shim imports `../../dist/plugin/index.js` (fixed and tested 2026-12-28).
+- [x] No secrets in `dist/` or committed artifacts (validator: repository scan; no secrets observed).
+
+### Optional / evidence-gated
+
+- [ ] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true`): runtime exposure/behavior **UNKNOWN**. Default fallback remains `session.fork`; adapter is verified-gated.
+- [ ] Real quota-exhaustion / mid-flight interruption capture: **UNKNOWN** (not authorized/exhausted).
 
 ## 3. Documentation
 
@@ -28,9 +35,10 @@
 
 ## 4. Live verification (authorized only)
 
-- [ ] `AUTHORIZED_TEST=true` available.
+- [ ] `AUTHORIZED_TEST=true` explicitly set by the operator.
 - [ ] Live turn tracking probe exits 0.
 - [ ] Assistant evidence probe exits 0.
+- [ ] v2 `switchModel` probe recorded in `docs/audits/` before enabling the switch adapter.
 - [ ] Session and workspace cleaned up after probes.
 
 ## 5. Release steps

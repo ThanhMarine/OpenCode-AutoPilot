@@ -1,14 +1,14 @@
 # Session Recovery — OpenCode AutoPilot
 
-> Implements `Build_checklist.md` §4.2. Last updated: 2026-11-01.
+> Implements `Build_checklist.md` §4.2. Last updated: 2026-12-28 (Phase 1 hardening).
 
 ## 1. OpenCode session capabilities (installed v1.19.5)
 
 Verified from installed type definitions (`@opencode-ai/plugin/dist/index.d.ts`) in Phase 0:
 
 - `session.messages()`, `session.fork()`, `session.diff()` exist. (**VERIFIED** — types)
-- There is **no direct "swap model on current session" API**. (**VERIFIED** — absence in types)
-- Therefore fallback requires `session.fork()` (or a new session) to continue the task under a different model. (**VERIFIED** — design consequence)
+- v1 SDK 1.19.5 has **no direct "swap model on current session" API**; fallback defaults to `session.fork()`. (**VERIFIED** — types)
+- v2 SDK 1.19.5 declares `client.v2.session.switchModel` (`POST /api/session/{sessionID}/model`), but whether the plugin runtime exposes it and whether it behaves correctly is **UNKNOWN**. `SdkV2SwitchModelAdapter` refuses to call it unless a verification record exists and `SessionRecovery` falls back to the verified fork path on failure. (**VERIFIED** code/tests; runtime **UNKNOWN**)
 
 ## 2. Checkpoint format (`RecoveryCheckpoint`)
 
@@ -31,7 +31,8 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 ## 3. Persistence (`src/state/`)
 
 - `CheckpointStore` — JSON file, versioned (`formatVersion=1`), atomic write (temp + rename), max-history cap, corrupt-file detection returning structured errors (never throws, never trusts the file).
-- `RuntimeStateStore` — active model/session, task goal, fallback attempts, availability statuses for restart-resume.
+- `RuntimeStateStore` — active model/session, task goal, fallback attempts, availability statuses and `autoContinuedSessions` for restart-resume. Wired into `AutoPilotPlugin`: loaded at startup, restored into orchestrator/monitor, and persisted after model selection, fallback, cooldown, pause and auto-continue. Older files without `autoContinuedSessions` load as an empty list. (**VERIFIED** — `tests/plugin-state.test.ts`, `tests/state.test.ts`)
+- Plugin `buildContext` now carries message-derived assistant text (`completedWork`), changed file paths from edit/write tool inputs, and explicit tool metadata `testStatus` only when present; otherwise `unknown`. It does **not** claim full task reconstruction. (**VERIFIED** — `tests/plugin-state.test.ts`)
 - **Secret scrubbing:** any key matching `api_key|token|secret|password|authorization|credential|bearer` is written as `[REDACTED]`. (**VERIFIED** — tests §4.3 #9)
 
 ## 4. Tool-replay safety
@@ -46,6 +47,7 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 |---|---|
 | Checkpoint captures full task context | VERIFIED — simulated tests §4.3 #7 |
 | Checkpoint survives process restart | VERIFIED — reload test |
+| Runtime state survives process restart and auto-continue is not duplicated | VERIFIED — `tests/plugin-state.test.ts` |
 | No duplicate work items after recovery | VERIFIED — simulated tests §4.3 #8 |
 | `session.fork` creates a new session and preserves context across a model change | **VERIFIED — live, 2026-11-02** (`AUDIT_2026-11-02_LIVE_VERIFICATION.md`) |
 | AutoPilot's `SessionRecovery` wired to the real fork | **VERIFIED — 2026-11-02 follow-up** — `SdkSessionForker` live against `opencode serve`: new session id, `forkMode: 'sdk'`, context `9137` preserved, cost 0 |

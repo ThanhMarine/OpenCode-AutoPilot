@@ -1,5 +1,6 @@
 import type { NormalizedModel } from '../discovery/types.js';
 import type { ForkResult, SessionForker } from './forker.js';
+import type { SessionModelSwitcher } from './model-switch.js';
 import { SimulatedSessionForker } from './forker.js';
 
 export interface RecoveryCheckpoint {
@@ -31,6 +32,7 @@ export class SessionRecovery {
   private config: SessionRecoveryConfig;
   private checkpoints: RecoveryCheckpoint[] = [];
   private forker: SessionForker;
+  private modelSwitcher: SessionModelSwitcher | null = null;
   private lastFork: ForkResult | null = null;
 
   constructor(config: Partial<SessionRecoveryConfig> = {}, forker: SessionForker = new SimulatedSessionForker()) {
@@ -89,10 +91,25 @@ export class SessionRecovery {
       fallbackAttempts: number;
     }
   ): Promise<ForkResult> {
-    const result = await this.forker.fork({
-      sourceSessionId: originalSessionId,
-      targetModel: newModel
-    });
+    let result: ForkResult;
+    if (this.modelSwitcher?.isVerified()) {
+      try {
+        result = await this.modelSwitcher.switchModel({
+          sessionId: originalSessionId,
+          targetModel: newModel
+        });
+      } catch {
+        result = await this.forker.fork({
+          sourceSessionId: originalSessionId,
+          targetModel: newModel
+        });
+      }
+    } else {
+      result = await this.forker.fork({
+        sourceSessionId: originalSessionId,
+        targetModel: newModel
+      });
+    }
 
     this.lastFork = result;
 
@@ -115,6 +132,10 @@ export class SessionRecovery {
 
   setForker(forker: SessionForker): void {
     this.forker = forker;
+  }
+
+  setModelSwitcher(switcher: SessionModelSwitcher | null): void {
+    this.modelSwitcher = switcher;
   }
 
   getCheckpoints(): RecoveryCheckpoint[] {

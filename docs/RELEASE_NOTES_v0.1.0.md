@@ -1,8 +1,9 @@
 # Release Notes - OpenCode AutoPilot v0.1.0
 
-> **Date:** 2026-11-06
+> **Date:** 2026-11-06 (historical release snapshot)
 > **Tag:** `v0.1.0` (local)
-> **Tests:** 507/507 across 26 suites; typecheck, lint and build clean.
+> **Tests at v0.1.0:** 507/507 across 26 suites; typecheck, lint and build clean.
+> **Current post-hardening verify (2026-12-28):** 540/540 across 31 suites — see `docs/RELEASE.md` and `docs/ENVIRONMENT_AUDIT.md` §9.
 
 ## Summary
 
@@ -58,7 +59,8 @@ verified, plus production hardening (observability and release tooling).
 npm run verify   # typecheck + lint + build + test
 ```
 
-Result: **507/507 tests across 26 suites**, all green.
+Result at v0.1.0: **507/507 tests across 26 suites**, all green.
+Current post-hardening result (2026-12-28): **540/540 tests across 31 suites**, all green.
 
 ## Live evidence
 

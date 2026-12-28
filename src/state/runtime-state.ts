@@ -59,7 +59,8 @@ export class RuntimeStateStore {
       activeSessionId: null,
       taskGoal: null,
       fallbackAttempts: 0,
-      statuses: []
+      statuses: [],
+      autoContinuedSessions: []
     };
   }
 
@@ -84,8 +85,27 @@ export class RuntimeStateStore {
     this.state.statuses = statuses.map(s => ({ ...s }));
   }
 
+  hasAutoContinued(sessionId: string): boolean {
+    return this.state.autoContinuedSessions.includes(sessionId);
+  }
+
+  markAutoContinued(sessionId: string): void {
+    if (this.state.autoContinuedSessions.includes(sessionId)) return;
+    this.state.autoContinuedSessions.push(sessionId);
+    if (this.state.autoContinuedSessions.length > 100) {
+      this.state.autoContinuedSessions.splice(
+        0,
+        this.state.autoContinuedSessions.length - 100
+      );
+    }
+  }
+
   getState(): Readonly<PersistedRuntimeState> {
-    return { ...this.state, statuses: [...this.state.statuses] };
+    return {
+      ...this.state,
+      statuses: [...this.state.statuses],
+      autoContinuedSessions: [...this.state.autoContinuedSessions]
+    };
   }
 
   save(): void {
@@ -131,6 +151,7 @@ export class RuntimeStateStore {
     const activeSessionId = file['activeSessionId'];
     const taskGoal = file['taskGoal'];
     const fallbackAttempts = file['fallbackAttempts'];
+    const rawAutoContinued = file['autoContinuedSessions'];
 
     if (
       (activeModelId !== null && typeof activeModelId !== 'string') ||
@@ -141,6 +162,14 @@ export class RuntimeStateStore {
       return { ok: false, data: null, reason: 'Corrupt runtime state (invalid fields)' };
     }
 
+    if (
+      rawAutoContinued !== undefined &&
+      (!Array.isArray(rawAutoContinued) ||
+        !rawAutoContinued.every((value): value is string => typeof value === 'string'))
+    ) {
+      return { ok: false, data: null, reason: 'Corrupt runtime state (invalid autoContinuedSessions)' };
+    }
+
     this.state = {
       formatVersion: STATE_FORMAT_VERSION,
       savedAt: String(file['savedAt'] ?? ''),
@@ -148,7 +177,8 @@ export class RuntimeStateStore {
       activeSessionId,
       taskGoal,
       fallbackAttempts,
-      statuses: statuses
+      statuses: statuses,
+      autoContinuedSessions: rawAutoContinued ? [...rawAutoContinued] : []
     };
 
     return { ok: true, data: this.getState() };

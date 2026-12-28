@@ -153,3 +153,15 @@ estore() and clear().
 - Trimmed oldest events over the cap (default 1000) and reported 	rimmed.
 - Added 29 tests in 	ests/skills-usage-store.test.ts.
 - Full gate: 473/473 tests across 22 suites; typecheck, lint and build clean.
+
+## 2026-12-28 - Phase 1 hardening (approved implementation)
+
+- **Shim/SDK:** fixed `.opencode/plugin/autopilot.mjs` import to `../../dist/plugin/index.js`; pinned `@opencode-ai/plugin@1.19.5` as a devDependency; added shim smoke test.
+- **Metadata pricing:** Zen and OpenRouter adapters now require finite zero pricing from public provider metadata plus provider identity/chat-type/modality rules; dynamic `openrouter/free` is excluded; metadata failures fail closed to `INELIGIBLE_UNKNOWN`. Added TTL/timeout/failure caching and capability metadata (`maxOutputTokens`, `supportsReasoning`, `inputModalities`) through `NormalizedModel`/`ModelRegistry`.
+- **Safety/logging:** added nested-field/sensitive-key redaction; plugin console, app log and toasts sanitize payloads; `session.status` retries preserve the real message without inventing status codes.
+- **Verifier:** converted `AvailabilityVerifier` to async `spawn` with injectable probe/sleep; `AUTHORIZED_TEST=true` gate retained.
+- **Recovery/state:** `RuntimeStateStore` wired into plugin/orchestrator (active session/model, task goal, attempts, statuses, auto-continued session markers); restart-safe duplicate auto-continue guard; message-derived checkpoint context (assistant text, edit/write paths, explicit test metadata).
+- **v2 switchModel:** added capability inspection and `SdkV2SwitchModelAdapter`; refuses to switch without a verification record; `SessionRecovery` falls back to fork. No live probe run; runtime remains **UNKNOWN**.
+- **Docs:** aligned README, architecture, model catalog, fallback/session recovery, release checklist, release notes and audit follow-up with current evidence.
+- **Docs gate:** added `npm run docs:check` (`scripts/check-docs.mjs`) and wired it into `verify`; it checks the shim import target/built entry, agreement of test/suite counts across status docs and the test tree, absence of stale shim/test-count references in active docs, and retention of metadata-source and v2 switchModel UNKNOWN caveats.
+- **Verification:** `npm run verify` (typecheck + lint + build + docs:check + tests) passed: **540/540 tests across 31 suites**.

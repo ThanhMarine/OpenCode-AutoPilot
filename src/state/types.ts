@@ -17,6 +17,8 @@ export interface PersistedRuntimeState {
   taskGoal: string | null;
   fallbackAttempts: number;
   statuses: AvailabilityStatus[];
+  /** Forked session ids that already received an automatic resume prompt. */
+  autoContinuedSessions: string[];
 }
 
 export interface StateLoadResult<T> {

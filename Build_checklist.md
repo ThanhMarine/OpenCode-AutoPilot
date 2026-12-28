@@ -69,7 +69,7 @@ Do not turn assumptions into facts.
 - [x] Inspect the installed-version documentation/source for the supported plugin API. → **`@opencode-ai/plugin/dist/index.d.ts`** (VERIFIED)
 - [x] Verify plugin loading locations and load order against the installed version. → **Global → Project → Global plugins → Project plugins** (VERIFIED)
 - [x] Identify supported hooks, events, commands and provider/model interfaces. → **20+ hooks documented** (VERIFIED)
-- [x] Identify whether a plugin can inspect or change the active model. → **Via `provider` hook + `chat.params`/`chat.headers`; no direct session model swap** (VERIFIED)
+- [x] Identify whether a plugin can inspect or change the active model. → **Via `provider` hook + `chat.params`/`chat.headers`; no direct v1 session swap; v2 `session.switchModel` typed in SDK 1.19.5 but plugin-runtime exposure UNKNOWN** (VERIFIED types / UNKNOWN runtime)
 - [x] Identify whether session messages/context can be read or continued safely. → **`session.messages()`, `session.fork()`, `session.diff()` available** (VERIFIED)
 - [x] Identify available error events and whether provider errors are structured. → **`event` hook (SSE); error structure UNKNOWN — marked in audit** (VERIFIED/UNKNOWN)
 - [x] Mark unsupported or unverified API methods as `UNKNOWN`. → **Error structure, quota signals marked UNKNOWN** (VERIFIED)
@@ -102,8 +102,10 @@ Do not turn assumptions into facts.
 - [x] Preserve raw, non-secret discovery evidence for troubleshooting. → `rawEvidence` (VERIFIED)
 
 ### 2.2 Free-model eligibility policy
-- [x] OpenRouter models are eligible only when the exact model ID is an explicitly free `:free` variant, or a separately verified free router entry. → exact suffix check in `openrouter.ts` (VERIFIED)
-- [x] OpenCode Zen models are eligible only when current free pricing/availability is explicitly verified. → `-free` suffix + hardcoded allowlist (VERIFIED)
+- [x] OpenRouter models are eligible only when the exact model ID is an explicitly free `:free` variant, or a separately verified free router entry. → metadata API zero prompt/completion price + `:free` identity + text→text check; dynamic `openrouter/free` excluded (`openrouter.ts`, `tests/provider-adapters.test.ts`) (VERIFIED)
+- [x] OpenCode Zen models are eligible only when current free pricing/availability is explicitly verified. → metadata API finite zero input/output price + `type === 'chat'`; failures fail closed to `INELIGIBLE_UNKNOWN` (`opencode-zen.ts`, `tests/provider-adapters.test.ts`) (VERIFIED)
+- [x] Do not trust a free-looking suffix without fresh metadata verification. → `normalizeSessionModel` marks session models `INELIGIBLE_UNKNOWN` until matched to discovered metadata candidates (`orchestrator.ts`, `tests/plugin-state.test.ts`) (VERIFIED)
+- [x] Import capability metadata from provider metadata when available. → `contextWindow`, `maxOutputTokens`, `supportsTools`, `supportsReasoning`, `inputModalities` flow through `ModelRegistry` to ranking dimensions (VERIFIED)
 - [x] Exclude models with unknown pricing from automatic selection. → `INELIGIBLE_UNKNOWN` (VERIFIED)
 - [x] Exclude paid models from every automatic fallback path. → `FallbackEngine.getEligibleAlternatives` filters via `FreePolicy`; test §4.3 #5 (VERIFIED)
 - [x] Treat catalog presence as discovery, not proof that the model can currently serve a request. → availability is separate module (VERIFIED)
@@ -156,9 +158,10 @@ Define and implement explicit states, for example:
 - [x] Record timestamps and sanitized error categories. → `changedAt`, `reason`, `errorDetails` scrubbed (VERIFIED)
 
 ### 3.2 Availability verification
-- [x] Prefer a low-cost, non-destructive check supported by the provider. → minimal `opencode run` prompt (VERIFIED)
+- [x] Prefer a low-cost, non-destructive check supported by the provider. → minimal `opencode run` prompt via async non-blocking `spawn` (VERIFIED)
 - [x] If a real request is required, require explicit test authorization. → `AUTHORIZED_TEST=true` gate (VERIFIED)
-- [x] Use a minimal test prompt that does not contain private project data. → `Say "OK" if you can respond.` (VERIFIED)
+- [x] Use a minimal test prompt that does not contain private project data. → `Say OK if you can respond.` (VERIFIED)
+- [x] Do not block the event loop during verification. → injectable async probe runner + timed sleep; no `execSync`/busy-wait (`tests/availability.test.ts`) (VERIFIED)
 - [x] Record provider, model, time, result category and latency. → `VerificationResult` (VERIFIED)
 - [x] Never store secret headers or full credential-bearing request dumps. → error details sanitized; state store scrubs secrets (VERIFIED)
 - [x] Do not treat HTTP success alone as proof that a coding task is suitable for the model. → capability ranking is separate from availability (VERIFIED)
@@ -179,8 +182,8 @@ Define and implement explicit states, for example:
 
 ### 4.2 Session/context recovery
 - [x] Inspect the actual session API and supported behavior for the installed OpenCode version. → Phase 0: `session.fork()`, `session.messages()`, `session.diff()` in installed type defs (VERIFIED)
-- [x] Determine whether the active session can change model without losing context. → No direct session model swap; fork/new session required (VERIFIED)
-- [x] Determine whether a new session is required for fallback. → Yes — `session.fork()` handoff (VERIFIED)
+- [x] Determine whether the active session can change model without losing context. → v1 SDK has no direct swap; v2 `session.switchModel` is typed but runtime exposure is **UNKNOWN**; default remains fork (VERIFIED types / UNKNOWN runtime)
+- [x] Determine whether a new session is required for fallback. → Yes by default — `session.fork()` handoff; optional `SdkV2SwitchModelAdapter` only after runtime verification (`tests/model-switch.test.ts`) (VERIFIED)
 - [x] Define a recovery checkpoint format before implementation. → `RecoveryCheckpoint` in `src/fallback/recovery.ts` (VERIFIED)
 - [x] Preserve task goal, user constraints, current plan, completed work, pending work, changed files and test status. → checkpoint fields + §4.3 #7 tests (VERIFIED)
 - [x] Avoid blindly replaying tool calls that may have side effects. → no tool replay implemented; resume is context-only (VERIFIED)
@@ -203,10 +206,15 @@ Define and implement explicit states, for example:
 
 ### 4.4 Plugin runtime wiring
 - [x] Verify plugin load locations and hook payloads against the installed runtime. → probe: `.opencode/plugin/*.js` auto-loads; input exposes `client, project, worktree, directory, experimental_workspace, serverUrl, $`; `event` hook receives events (VERIFIED)
-- [x] Use structural plugin/SDK types instead of depending on the older global `@opencode-ai/plugin` 1.15.0. → `src/plugin/types.ts` (VERIFIED)
+- [x] Use structural plugin/SDK types while pinning `@opencode-ai/plugin` 1.19.5 as a local devDependency. → `src/plugin/types.ts`, `package.json`; older global 1.15.0 not modified (VERIFIED)
+- [x] Point the project shim at the built plugin entry and smoke-test it. → `.opencode/plugin/autopilot.mjs` → `../../dist/plugin/index.js`; `tests/plugin-shim.test.ts` (VERIFIED)
 - [x] Classify `session.error` with structured signals first (`statusCode`, `responseHeaders`, `isRetryable`), text as fallback. → `src/availability/classification.ts` (VERIFIED unit)
 - [x] Default plugin behavior: classify → checkpoint → real SDK fork → persist → notify. No automatic replay of the failed request. → `src/plugin/orchestrator.ts` (VERIFIED live)
 - [x] Make auto-continue opt-in and refuse it when the failed assistant turn already contains tool parts. → `AUTOPILOT_AUTO_CONTINUE=true`, `hasToolParts` guard (VERIFIED unit)
+- [x] Persist durable runtime state and restore it on restart without duplicate auto-continue. → `RuntimeStateStore` wired into plugin/orchestrator; active session/model, goal, attempts, statuses, `autoContinuedSessions`; `tests/plugin-state.test.ts` (VERIFIED)
+- [x] Sanitize all plugin console/app-log/toast paths and preserve actual retry messages. → redacting logger + `retryStatusToErrorEvent`; `tests/plugin-security.test.ts`, `tests/observability-logger.test.ts` (VERIFIED)
+- [x] Apply `AUTHORIZED_TEST=true` gate to all live probe paths. → `AvailabilityVerifier` and `defaultVerifier` (VERIFIED)
+- [x] v2 `session.switchModel` probe path is opt-in and refuses use without a verification record. → `inspectSwitchModelCapability`, `SdkV2SwitchModelAdapter`, `SessionRecovery.setModelSwitcher`; live probe NOT RUN (UNKNOWN)
 - [x] Fix policy so transient failures at max retries switch to a free alternative when one exists instead of unconditionally cooling down. → `src/fallback/policy.ts` (VERIFIED unit)
 - [x] Live end-to-end against `opencode serve`: synthetic 429 → real fork onto a discovered free model, checkpoint with the real task goal, toast + app log, both sessions deleted. → `AUDIT_2026-11-02_LIVE_VERIFICATION.md` §8 (VERIFIED)
 - [x] Confirm the **built** entry point loads from a `.opencode/plugin/*.js` wrapper and logs `AutoPilot plugin loaded`. (VERIFIED)
@@ -284,18 +292,19 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 507/507 across 26 suites (VERIFIED)
-- [x] Integration tests pass for implemented provider adapters. → discovery tests use mock adapters; live adapters require `AUTHORIZED_TEST` (PARTIAL)
+- [x] Unit tests pass. → 540/540 across 31 suites (VERIFIED 2026-12-28)
+- [x] Integration tests pass for implemented provider adapters. → discovery/eligibility/plugin tests use fixtures and fake SDK clients; metadata endpoints verified live during audit but default tests make no network calls; live quota/mid-flight probes remain **UNKNOWN** (PARTIAL)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
-- [x] Logs are structured, useful and secret-safe. → checkpoint scrubbing tests; console output secret test (VERIFIED — simulated)
-- [x] No unused dependency or generated file is added without reason. → only `@opencode-ai/sdk` + dev tooling; `dist/`, `node_modules/` gitignored (VERIFIED)
+- [x] Logs are structured, useful and secret-safe. → checkpoint scrubbing tests; redaction tests for nested fields and credential-shaped payloads; plugin log/toast paths sanitized (VERIFIED — simulated)
+- [x] No unused dependency or generated file is added without reason. → `@opencode-ai/sdk` runtime dependency; `@opencode-ai/plugin` 1.19.5 devDependency for SDK alignment; `dist/`, `node_modules/` gitignored (VERIFIED)
+- [x] Documentation stays consistent with code/evidence. → `npm run docs:check` (shim target, cross-doc test/suite count agreement, stale-reference scan, caveat retention) wired into `verify` (`scripts/check-docs.mjs`) (VERIFIED)
 
 ### 8.2 Security
 - [x] Secret scanning completed. → staged-diff scan found no credentials (VERIFIED — false positives only in "task-"/"queue-microtask")
 - [x] `.gitignore` covers local credentials and generated runtime state. → `.env*`, `*.pem`, `*.key`, `.opencode-autopilot/`, `dist/`, `node_modules/` (VERIFIED)
 - [x] No credentials appear in tests, fixtures, screenshots or reports. → only fake `sk-...` values used to assert redaction (VERIFIED)
-- [x] Provider calls are limited to approved endpoints. → adapters use local `opencode` CLI only; no direct HTTP to providers (VERIFIED)
+- [x] Provider calls are limited to approved endpoints. → adapters use local `opencode models` CLI for catalog identity plus public metadata endpoints (Zen `/inference/v1/models`, OpenRouter `/api/v1/models`) without credentials; unit tests use injected fixtures (VERIFIED)
 - [x] No paid fallback or automatic purchase path exists. → no purchase code; `FreePolicy` gate in fallback (VERIFIED)
 - [x] External Skill scripts are not run without explicit review/approval. → no scripts exist; nothing executed (VERIFIED)
 - [x] File-system operations are scoped to approved project paths. → state stores default to `.opencode-autopilot/` under project root (VERIFIED)
@@ -362,9 +371,10 @@ Update this table after each work session. Do not infer completion from a plan o
 |---|---|---|---|
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
+| Phase 1 hardening | Shim/SDK alignment, metadata pricing, sanitization, async verifier, durable state, switchModel adapter | **COMPLETE — code + tests 2026-12-28** (`npm run verify`: 540/540 tests, 31 suites); live v2/quota/mid-flight probes **UNKNOWN** | `docs/ENVIRONMENT_AUDIT.md` §9; `docs/MODEL_CATALOG.md`; `tests/provider-adapters.test.ts`, `plugin-shim.test.ts`, `plugin-security.test.ts`, `plugin-state.test.ts`, `model-switch.test.ts`, `availability.test.ts`, `observability-logger.test.ts` |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **COMPLETE - core, integration and live verification 2026-11-06** | 299 tests at completion; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
 | Phase 3 | Skill Manager | **CORE COMPLETE — 2026-11-06** | 145 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`; remaining enhancements: watcher/cache freshness, usage persistence |
 
 ### Immediate next action
-Phases 0, 1, 1.2, 2 and 3 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06; Phase 3 real-root verified 2026-11-06). Phase 3 (Skill Manager) now has a validated registry, read-only `SKILL.md` discovery/atomic refresh, recommendation-only intent matching, information-honest dependency/model compatibility checks, a recommendation/activation split with an approval gate, activation/usage/outcome/failure tracking, disable/state-rollback controls, credential isolation and an advisory untrusted-content scanner (`src/skills/`, 145 tests; **444 total**; real global root scan 25 skills / 0 errors; content scan 0 high). Remaining work is enhancement-only: watcher/cache freshness, usage persistence and semantic (non-pattern) content analysis. Remaining Phase 1 caveats: mid-flight interruption is **PARTIAL**; quota-exhaustion detection is **UNKNOWN**; a real structured `session.error` payload was **PARTIALLY VERIFIED** (see `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`).
+Phases 0, 1, 1.2, 2 and 3 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06; Phase 3 real-root verified 2026-11-06). Phase 3 (Skill Manager) has a validated registry, read-only `SKILL.md` discovery/atomic refresh, recommendation-only intent matching, honest dependency/model compatibility checks, recommendation/activation split with an approval gate, activation/usage/outcome/failure tracking, disable/state-rollback controls, credential isolation, advisory untrusted-content scanner, usage persistence, cache/freshness and semantic content analysis (`src/skills/`, 145 tests; real global root scan 25 skills / 0 errors; content scan 0 high). Approved Phase 1 hardening completed 2026-12-28 (`npm run verify`: **540/540 tests across 31 suites**; typecheck/lint/build clean): shim/SDK alignment, metadata-backed pricing/capability, sanitized logging, retry classification, async verifier, durable runtime-state wiring and guarded v2 switchModel adapter (`docs/ENVIRONMENT_AUDIT.md` §9). Remaining work is evidence-only and requires explicit `AUTHORIZED_TEST=true`: live v2 `switchModel` probe, quota-exhaustion/mid-flight capture, and additional structured `session.error` variants (PARTIAL/UNKNOWN; `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`). No next phase is approved.

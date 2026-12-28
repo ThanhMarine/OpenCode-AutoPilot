@@ -9,6 +9,8 @@ const LEVEL_RANK: Record<LogLevel, number> = {
   error: 40
 };
 
+const SECRET_KEY_PATTERN = /(api[-_]?key|access[-_]?token|refresh[-_]?token|token|secret|password|authorization|credential|bearer)/i;
+
 export interface LogEntry {
   level: LogLevel;
   message: string;
@@ -51,7 +53,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     if (LEVEL_RANK[level] < LEVEL_RANK[minLevel]) return;
 
     const safeMessage = redact ? redactSensitiveText(message) : message;
-    const safeFields = fields ? scrubFields(fields, redact) : undefined;
+    const safeFields = fields ? sanitizeLogFields(fields, redact) : undefined;
 
     const entry: LogEntry = {
       level,
@@ -84,25 +86,32 @@ export function createLogger(options: LoggerOptions = {}): Logger {
   return logger;
 }
 
-function scrubFields(
-  fields: Record<string, unknown>,
-  redact: boolean
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(fields)) {
-    if (typeof value === 'string') {
-      out[key] = redact ? redactSensitiveText(value) : value;
-    } else if (Array.isArray(value)) {
-      out[key] = (value as unknown[]).map(item =>
-        typeof item === 'string'
-          ? (redact ? redactSensitiveText(item) : item)
-          : item
-      );
-    } else if (value !== null && typeof value === 'object') {
-      out[key] = scrubFields(value as Record<string, unknown>, redact);
-    } else {
-      out[key] = value;
-    }
+/**
+ * Recursively redact credential-shaped strings and sensitive object keys.
+ * Used by both the structured logger and plugin console/app logging.
+ */
+export function sanitizeLogValue(value: unknown, redact = true): unknown {
+  if (typeof value === 'string') {
+    return redact ? redactSensitiveText(value) : value;
   }
-  return out;
+  if (Array.isArray(value)) {
+    return value.map(item => sanitizeLogValue(item, redact));
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = redact && SECRET_KEY_PATTERN.test(key)
+        ? '[REDACTED]'
+        : sanitizeLogValue(nested, redact);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function sanitizeLogFields(
+  fields: Record<string, unknown>,
+  redact = true
+): Record<string, unknown> {
+  return sanitizeLogValue(fields, redact) as Record<string, unknown>;
 }

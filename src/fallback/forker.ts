@@ -6,7 +6,7 @@ export interface ForkRequest {
   directory?: string;
 }
 
-export type ForkMode = 'sdk' | 'http' | 'simulated';
+export type ForkMode = 'sdk' | 'http' | 'simulated' | 'switch-model';
 
 export interface ForkResult {
   sessionId: string;

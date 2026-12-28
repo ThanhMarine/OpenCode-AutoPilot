@@ -39,7 +39,7 @@ import { AutoPilotPlugin } from 'H:/OpenCode-AutoPilot/dist/plugin/index.js';
 export default AutoPilotPlugin;
 ```
 
-> Lưu ý: Đường dẫn phải là **tuyệt đối** nếu `dist/` nằm ngoài dự án bạn đang làm việc. Nếu bạn copy `dist/` vào dự án mục tiêu, có thể dùng đường dẫn tương đối.
+> Lưu ý: Đường dẫn phải là **tuyệt đối** nếu `dist/` nằm ngoài dự án bạn đang làm việc. Nếu bạn copy `dist/` vào dự án mục tiêu, có thể dùng đường dẫn tương đối; trong chính repo này, shim `.opencode/plugin/autopilot.mjs` dùng `../../dist/plugin/index.js`.
 
 ### Ví dụ tạo tự động (PowerShell)
 
@@ -122,7 +122,7 @@ AUTOPILOT_DISABLED=false       # Đặt true để tắt plugin
 ## 8. Gỡ cài đặt / Tắt plugin
 
 - **Tạm thời tắt:** Đặt `AUTOPILOT_DISABLED=true` trong `.env` hoặc xóa file `.opencode/plugin/autopilot.mjs`.
-- **Gỡ hoàn toàn:** Xóa file shim và thư mục `.opencode-autopilot/` (chứa checkpoint, usage history).
+- **Gỡ hoàn toàn:** Xóa file shim và thư mục `.opencode-autopilot/` (chứa checkpoint, `runtime-state.json`, usage history).
 
 ## 9. Troubleshooting
 
@@ -139,6 +139,7 @@ AUTOPILOT_DISABLED=false       # Đặt true để tắt plugin
 - Không ghi credentials vào log hay usage history.
 - Không ghi đè cấu hình người dùng mà không có bản sao lưu.
 - Plugin **không sửa đổi mã nguồn OpenCode**.
+- Khi discovery chạy, adapter gọi CLI `opencode models` và hai endpoint metadata công khai (OpenCode Zen `https://opencode.ai/inference/v1/models`, OpenRouter `https://openrouter.ai/api/v1/models`) **không kèm credential**. Nếu metadata không truy cập được, model bị xếp `INELIGIBLE_UNKNOWN` và không được tự động chọn.
 
 ---
 

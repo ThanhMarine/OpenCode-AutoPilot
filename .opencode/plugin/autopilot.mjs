@@ -1,4 +1,4 @@
-import { AutoPilotPlugin } from '../dist/plugin/index.js';
+import { AutoPilotPlugin } from '../../dist/plugin/index.js';
 
 /**
  * OpenCode AutoPilot plugin shim.

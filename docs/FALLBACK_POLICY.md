@@ -1,6 +1,6 @@
 # Fallback Policy — OpenCode AutoPilot
 
-> Implements `Build_checklist.md` §4.1–§4.3. Last updated: 2026-11-01.
+> Implements `Build_checklist.md` §4.1–§4.3. Last updated: 2026-12-28 (Phase 1 hardening).
 
 ## 1. Availability states (`src/availability/states.ts`)
 
@@ -9,7 +9,8 @@
 - `UNKNOWN` is the safe default for unrecognized errors. (VERIFIED)
 - Transient: `RATE_LIMITED`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `REQUEST_REJECTED`, `UNKNOWN`.
 - Permanent: `QUOTA_EXHAUSTED`, `AUTH_ERROR`.
-- **Honest limitation:** provider-specific error structures are **UNKNOWN**; mapping from `opencode run` exit/stderr is **INFERRED** until live tests are authorized.
+- **Retry handling:** `session.status` retries preserve the provider's actual message and do not invent an HTTP status or quota classification; the shared classifier decides the state. (**VERIFIED** — `tests/plugin-security.test.ts`)
+- **Honest limitation:** some provider-specific error structures remain **UNKNOWN**; quota-exhaustion live payloads are not captured. Mapping from `opencode run` exit/stderr is **INFERRED** until authorized live tests produce evidence.
 
 ## 2. Bounded state machine (`src/fallback/policy.ts`)
 
@@ -51,3 +52,7 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Real session fork on failure (platform primitive) | **VERIFIED — context preserved across model change** |
 | `FallbackEngine` wired to real fork | **VERIFIED — 2026-11-02 follow-up**: `SdkSessionForker` live test, `forkMode: 'sdk'`, context preserved; fork failure → `PAUSE` / `FORK_FAILED` (unit-tested) |
 | Quota exhaustion detection | **UNKNOWN** — cannot test without exhausting an account (not authorized) |
+| Metadata-backed free candidate gating | **VERIFIED** — Zen/OpenRouter adapters fail closed to `INELIGIBLE_UNKNOWN` on missing/paid/non-chat/network failure (`tests/provider-adapters.test.ts`) |
+| Async availability verifier | **VERIFIED** — non-blocking probe runner, timed delay and auth gate; no `execSync`/busy-wait (`tests/availability.test.ts`) |
+| v2 `switchModel` fallback strategy | **CODE + FAKE-SDK TESTS**; runtime exposure **UNKNOWN**, default remains fork |
+| Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |

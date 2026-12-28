@@ -228,17 +228,79 @@ describe('AvailabilityVerifier', () => {
     });
   });
 
-  it('returns UNKNOWN when not authorized', () => {
+  it('returns UNKNOWN when not authorized', async () => {
     const authorizedVerifier = new AvailabilityVerifier(monitor, { requireExplicitAuth: true });
     
     // Mock isAuthorized to return false
     vi.spyOn(authorizedVerifier as any, 'isAuthorized').mockReturnValue(false);
     
-    const result = authorizedVerifier.verify('test/model', 'test');
+    const result = await authorizedVerifier.verify('test/model', 'test');
     
     expect(result.state).toBe('UNKNOWN');
     expect(result.success).toBe(false);
     expect(result.reason).toContain('not authorized');
+  });
+
+  it('runs probes asynchronously and records success without blocking', async () => {
+    const probeRunner = vi.fn().mockResolvedValue({ stdout: 'OK', stderr: '' });
+    monitor.setStatus({
+      modelId: 'test/model',
+      provider: 'test',
+      state: 'RATE_LIMITED',
+      changedAt: new Date().toISOString(),
+      reason: 'initial fixture'
+    });
+    const asyncVerifier = new AvailabilityVerifier(monitor, {
+      requireExplicitAuth: false,
+      probeRunner
+    });
+
+    const pending = asyncVerifier.verify('test/model', 'test');
+    expect(pending).toBeInstanceOf(Promise);
+    const result = await pending;
+
+    expect(result.state).toBe('AVAILABLE');
+    expect(result.success).toBe(true);
+    expect(probeRunner).toHaveBeenCalledWith('test/model', 'Say OK if you can respond.', 30000);
+    expect(monitor.getStatus('test/model', 'test')?.state).toBe('AVAILABLE');
+  });
+
+  it('classifies failed probe runs through the shared classifier', async () => {
+    const error = Object.assign(new Error('command failed'), {
+      stderr: '429 Too Many Requests'
+    });
+    const probeRunner = vi.fn().mockRejectedValue(error);
+    const asyncVerifier = new AvailabilityVerifier(monitor, {
+      requireExplicitAuth: false,
+      probeRunner
+    });
+
+    const result = await asyncVerifier.verify('test/model', 'test');
+
+    expect(result.state).toBe('RATE_LIMITED');
+    expect(result.success).toBe(false);
+    expect(monitor.getStatus('test/model', 'test')?.state).toBe('RATE_LIMITED');
+  });
+
+  it('awaits a non-busy delay between sequential verifications', async () => {
+    const probeRunner = vi.fn().mockResolvedValue({ stdout: 'OK', stderr: '' });
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const asyncVerifier = new AvailabilityVerifier(monitor, {
+      requireExplicitAuth: false,
+      probeRunner,
+      sleep,
+      delayBetweenMs: 25
+    });
+
+    const results = await asyncVerifier.verifyMultiple([
+      { modelId: 'test/a', provider: 'test' },
+      { modelId: 'test/b', provider: 'test' }
+    ]);
+
+    expect(results).toHaveLength(2);
+    expect(results.every(r => r.success)).toBe(true);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(sleep).toHaveBeenCalledWith(25);
   });
 
   it('classifies rate limit errors', () => {

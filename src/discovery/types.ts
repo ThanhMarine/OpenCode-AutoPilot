@@ -4,7 +4,10 @@ export interface ModelMetadata {
   provider: string;
   providerModelId: string;
   contextWindow?: number;
+  maxOutputTokens?: number;
   supportsTools?: boolean;
+  supportsReasoning?: boolean;
+  inputModalities?: string[];
   pricing?: 'free' | 'paid' | 'unknown';
   freeIndicator?: 'free-suffix' | 'free-variant' | 'verified-free' | 'none';
   discoveredAt: string;
@@ -34,7 +37,10 @@ export interface NormalizedModel {
   providerModelId: string;
   displayName: string;
   contextWindow?: number;
+  maxOutputTokens?: number;
   supportsTools?: boolean;
+  supportsReasoning?: boolean;
+  inputModalities?: string[];
   pricing: 'free' | 'paid' | 'unknown';
   freeStatus: FreeVerificationResult;
   discoveredAt: string;
