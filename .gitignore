@@ -24,3 +24,8 @@ coverage/
 # CTX (OpenCode context layer) — local-first, keep out of version control
 .ctx/
 **/.ctx/
+.opencode/commands/
+.opencode/instructions/
+.opencode/plugins/
+.opencode/tui.json
+opencode.json
