@@ -1,7 +1,7 @@
 import type { NormalizedModel } from '../discovery/types.js';
 import type { AvailabilityState } from '../availability/states.js';
 import type { AvailabilityMonitor, AvailabilityVerifier } from '../availability/index.js';
-import type { FallbackDecision, FallbackAction } from './policy.js';
+import type { FallbackDecision, FallbackAction, RotationIntent } from './policy.js';
 import type { FallbackPolicy } from './policy.js';
 import type { RecoveryCheckpoint } from './recovery.js';
 import type { SessionRecovery } from './recovery.js';
@@ -68,7 +68,8 @@ export class FallbackEngine {
 
   async handleFailure(
     failedState: AvailabilityState,
-    retryCount: number
+    retryCount: number,
+    rotationPending: RotationIntent | null = null
   ): Promise<FallbackResult> {
     if (!this.context || !this.currentModel) {
       return { success: false, action: 'PAUSE', reason: 'No active context', error: 'Engine not initialized' };
@@ -80,7 +81,8 @@ export class FallbackEngine {
       failedState,
       eligibleModels,
       retryCount,
-      this.context.fallbackAttempts
+      this.context.fallbackAttempts,
+      rotationPending
     );
 
     switch (decision.action) {

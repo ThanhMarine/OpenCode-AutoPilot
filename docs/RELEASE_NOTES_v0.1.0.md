@@ -3,7 +3,7 @@
 > **Date:** 2026-11-06 (historical release snapshot)
 > **Tag:** `v0.1.0` (local)
 > **Tests at v0.1.0:** 507/507 across 26 suites; typecheck, lint and build clean.
-> **Current post-hardening verify (2026-12-29):** 619/619 across 35 suites — see `docs/RELEASE.md` and `docs/ENVIRONMENT_AUDIT.md` §9.
+> **Current post-hardening verify (2026-12-29):** 623/623 across 35 suites — see `docs/RELEASE.md` and `docs/ENVIRONMENT_AUDIT.md` §9.
 
 ## Summary
 
@@ -60,7 +60,7 @@ npm run verify   # typecheck + lint + build + test
 ```
 
 Result at v0.1.0: **507/507 tests across 26 suites**, all green.
-Current post-hardening result (2026-12-29): **619/619 tests across 35 suites**, all green.
+Current post-hardening result (2026-12-29): **623/623 tests across 35 suites**, all green.
 
 ## Live evidence
 

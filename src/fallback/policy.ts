@@ -4,6 +4,20 @@ import { freePolicy } from '../eligibility/free-policy.js';
 
 export type FallbackAction = 'RETRY' | 'COOLDOWN' | 'FALLBACK' | 'PAUSE';
 
+/**
+ * Intent to rotate away from a verified-free model whose lease has expired
+ * or that has become paid/unverifiable/removed. Carried from
+ * `RuntimeStateStore.getRotationPending()` into the fallback decision so the
+ * engine can switch proactively instead of retrying a model already known
+ * to be ineligible.
+ */
+export interface RotationIntent {
+  fromModel: string;
+  toModel: string | null;
+  reason: string;
+  detectedAt: string;
+}
+
 export interface FallbackDecision {
   action: FallbackAction;
   reason: string;
@@ -45,9 +59,33 @@ export class FallbackPolicy {
     failedState: AvailabilityState,
     eligibleModels: NormalizedModel[],
     retryCount: number,
-    fallbackAttempts: number
+    fallbackAttempts: number,
+    rotationPending: RotationIntent | null = null
   ): FallbackDecision {
     const excludedModels = this.getExcludedModels(eligibleModels);
+
+    // Proactive rotation: if the active model already has a pending rotation
+    // intent (free lease expired / became paid / unverifiable / removed),
+    // skip RETRY and switch immediately to the verified free replacement.
+    // This avoids burning retries on a model already known to be ineligible.
+    if (rotationPending && rotationPending.fromModel === failedModel.id) {
+      if (rotationPending.toModel) {
+        const replacement = eligibleModels.find(model => model.id === rotationPending.toModel);
+        if (replacement) {
+          return {
+            action: 'FALLBACK',
+            reason: `Rotation pending for ${failedModel.id} (${rotationPending.reason}); switching to verified free replacement ${replacement.id}`,
+            selectedModel: replacement,
+            excludedModels
+          };
+        }
+      }
+      return {
+        action: 'PAUSE',
+        reason: `Rotation pending for ${failedModel.id} (${rotationPending.reason}) but no verified free replacement available`,
+        excludedModels
+      };
+    }
 
     if (this.isTransientFailure(failedState) && retryCount < this.config.maxRetriesBeforeCooldown) {
       return {

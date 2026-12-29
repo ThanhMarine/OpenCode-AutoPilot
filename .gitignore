@@ -20,3 +20,7 @@ coverage/
 # Editor
 .vscode/
 .idea/
+
+# CTX (OpenCode context layer) — local-first, keep out of version control
+.ctx/
+**/.ctx/

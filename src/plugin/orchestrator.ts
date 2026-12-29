@@ -266,9 +266,11 @@ export class PluginFallbackOrchestrator {
       // OpenCode has already surfaced a terminal error for this turn, so the
       // engine is asked at the "retries exhausted" boundary: switch model or
       // pause/cooldown. It must never silently loop retries internally.
+      const rotationPending = this.deps.runtimeState?.getRotationPending() ?? null;
       const result = await engine.handleFailure(
         classified.state,
-        this.deps.policy.getMaxRetriesBeforeCooldown()
+        this.deps.policy.getMaxRetriesBeforeCooldown(),
+        rotationPending
       );
 
       if (result.checkpoint) {

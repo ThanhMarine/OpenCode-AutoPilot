@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { FallbackPolicy } from '../src/fallback/policy.js';
+import { FallbackPolicy, type RotationIntent } from '../src/fallback/policy.js';
 import { FallbackEngine } from '../src/fallback/engine.js';
 import { SessionRecovery, RecoveryCheckpoint } from '../src/fallback/recovery.js';
 import { AvailabilityMonitor, AvailabilityVerifier } from '../src/availability/index.js';
@@ -245,6 +245,96 @@ describe('FallbackPolicy', () => {
       0
     );
     expect(decision2.selectedModel?.id).toBe('test/fresh-higher-ranked');
+  });
+
+  it('rotationPending matching model skips RETRY and falls back to replacement', () => {
+    const failedModel = createNormalizedModel({ id: 'test/model-1' });
+    const rotation: RotationIntent = {
+      fromModel: 'test/model-1',
+      toModel: 'test/model-2',
+      reason: 'free verification expired',
+      detectedAt: new Date().toISOString()
+    };
+
+    // Even with 0 retries used (well below max), rotation should force FALLBACK.
+    const decision = policy.decide(
+      failedModel,
+      'RATE_LIMITED',
+      eligibleModels,
+      0,
+      0,
+      rotation
+    );
+
+    expect(decision.action).toBe('FALLBACK');
+    expect(decision.selectedModel?.id).toBe('test/model-2');
+    expect(decision.reason).toContain('Rotation pending');
+  });
+
+  it('rotationPending matching model with no replacement returns PAUSE', () => {
+    const failedModel = createNormalizedModel({ id: 'test/model-1' });
+    const rotation: RotationIntent = {
+      fromModel: 'test/model-1',
+      toModel: null,
+      reason: 'no verified free replacement available',
+      detectedAt: new Date().toISOString()
+    };
+
+    const decision = policy.decide(
+      failedModel,
+      'RATE_LIMITED',
+      eligibleModels,
+      0,
+      0,
+      rotation
+    );
+
+    expect(decision.action).toBe('PAUSE');
+    expect(decision.selectedModel).toBeUndefined();
+    expect(decision.reason).toContain('no verified free replacement');
+  });
+
+  it('rotationPending with non-matching model falls back to normal RETRY logic', () => {
+    const failedModel = createNormalizedModel({ id: 'test/other' });
+    const rotation: RotationIntent = {
+      fromModel: 'test/model-1',
+      toModel: 'test/model-2',
+      reason: 'free verification expired',
+      detectedAt: new Date().toISOString()
+    };
+
+    const decision = policy.decide(
+      failedModel,
+      'RATE_LIMITED',
+      eligibleModels,
+      0,
+      0,
+      rotation
+    );
+
+    expect(decision.action).toBe('RETRY');
+  });
+
+  it('rotationPending with replacement not in eligible models returns PAUSE', () => {
+    const failedModel = createNormalizedModel({ id: 'test/model-1' });
+    const rotation: RotationIntent = {
+      fromModel: 'test/model-1',
+      toModel: 'test/unknown-model',
+      reason: 'model became paid',
+      detectedAt: new Date().toISOString()
+    };
+
+    const decision = policy.decide(
+      failedModel,
+      'QUOTA_EXHAUSTED',
+      eligibleModels,
+      0,
+      0,
+      rotation
+    );
+
+    expect(decision.action).toBe('PAUSE');
+    expect(decision.selectedModel).toBeUndefined();
   });
 });
 

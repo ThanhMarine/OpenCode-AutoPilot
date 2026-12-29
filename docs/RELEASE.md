@@ -6,7 +6,7 @@
 ## 1. Pre-release gate (must all pass)
 
 - [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-29.
-- [x] Test count recorded: **619/619 across 35 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] Test count recorded: **623/623 across 35 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
 - [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
 - [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
 - [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
@@ -25,7 +25,9 @@
 - [x] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true npm run probe:switch-model` after build) ran 2026-12-28; 2026-12-29 server-log diagnosis showed the v2 API is broken server-side on OpenCode 1.19.5 (`switchModel` SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `prompt` `no such table: session_input`; v2 `wait` 503). Adapter stays disabled; verified `session.fork` remains default fallback. Evidence: `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`.
 - [x] Real provider `session.error` capture and live plugin fallback verified 2026-12-29: OpenRouter free model returned real `APIError` 401; in `opencode serve` mode plugin classified `AUTH_ERROR`, persisted checkpoint/runtime state, forked via SDK to metadata-verified free model `openrouter/z-ai/glm-5.3:free`, cleaned up (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).
 - [x] Opt-in `autoContinue` live-verified 2026-12-29: real `APIError` 401 → classify → checkpoint → SDK fork to metadata-verified free model → exactly one resume prompt → real `DONE` reply → persisted anti-duplicate marker → cleanup (`docs/audits/AUDIT_2026-12-29_AUTOCONTINUE_LIVE.md`).
-- [x] Quota-exhaustion capture: accepted **UNKNOWN** limitation — 2026-12-29 attempts returned normal `DONE`, no quota-exhaustion payload captured; no paid model used, no deliberate quota exhaustion (`docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`). Mid-flight provider failure during a running tool call remains **PARTIAL** (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`).
+- [x] Quota-exhaustion capture: accepted **UNKNOWN** limitation — 2026-12-29 attempts returned normal `DONE`, no quota-exhaustion payload captured; no paid model used, no deliberate quota exhaustion (`docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`). Mid-flight provider failure during a running tool call remains **PARTIAL** (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`). Retry conditions: newer OpenCode version with fixed v2 API, different provider, or authorized live probe.
+- [x] Proactive free-model rotation (v0.3.1): `FallbackPolicy.decide` skips RETRY and switches immediately to the verified free replacement when `rotationPending` matches the failed model; no paid/unknown model selected automatically (`tests/fallback.test.ts`).
+- [x] Headless `opencode run` limitation: exits before async recovery (checkpoint → fork → resume) completes; all live fallback evidence captured in `opencode serve` mode. Not an AutoPilot behavior gap; environment limitation of OpenCode 1.19.5 (`docs/FALLBACK_POLICY.md`).
 
 ## 3. Documentation
 

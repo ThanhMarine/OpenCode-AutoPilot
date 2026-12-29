@@ -76,10 +76,13 @@ unverifiable, or removed from the catalog), AutoPilot:
 2. Persists a durable `rotationPending` intent in `RuntimeStateStore`
    (`fromModel`, `toModel`, `reason`, `detectedAt`) so the intent survives a
    restart and the operator can see which model should be rotated off.
-3. Does **not** automatically switch the host model — OpenCode 1.19.5 has no
-   reliable switch API (`session.switchModel` is broken server-side; verified
-   fork remains the fallback). The normal error-triggered fallback selects the
-   ranked replacement when the next recoverable provider error occurs.
+3. Does **not** automatically switch the host model outside of a failure —
+   OpenCode 1.19.5 has no reliable switch API (`session.switchModel` is broken
+   server-side; verified fork remains the fallback). When the next recoverable
+   provider error occurs on the rotated-off model, `FallbackPolicy.decide`
+   detects the matching `rotationPending` intent, skips RETRY, and switches
+   immediately to the verified free replacement (`toModel`). If no replacement
+   is available, the task pauses instead of selecting a paid model.
 4. Clears `rotationPending` when the active model is `ELIGIBLE` again or when a
    successful fallback moves to a new model.
 
@@ -87,6 +90,16 @@ Operators can proactively identify models nearing expiry with
 `npm run list-free --expiring [hours]` (default 6h) and rotate manually before
 a failure forces an unplanned switch. No paid or unknown-pricing model is ever
 selected automatically.
+
+### Headless `opencode run` limitation
+
+Live fallback verification uses `opencode serve` mode. Headless `opencode run`
+exits before asynchronous recovery (checkpoint → fork → resume) can complete,
+so end-to-end fallback after a provider error cannot be captured in headless
+mode. This is an environment limitation of OpenCode 1.19.5, not an AutoPilot
+behavior gap; all live fallback evidence was captured in `opencode serve`
+(`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`,
+`docs/audits/AUDIT_2026-12-29_AUTOCONTINUE_LIVE.md`).
 
 ## 5. Verification status
 
@@ -106,5 +119,6 @@ selected automatically.
 | v2 `switchModel` fallback strategy | **BROKEN on OpenCode 1.19.5** — live probe 2026-12-28 and server-log diagnosis 2026-12-29: `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, v2 `wait` returns 503; adapter stays disabled, default remains verified fork (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`) |
 | Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |
 | Replay confirmation before destructive/external/unknown actions | **VERIFIED** — fail-closed classification, order-sensitive fingerprint, fingerprint-bound approval; orchestrator refuses and records one pending request (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`) |
-| Proactive free-model rotation & TTL lease | **VERIFIED** — `FreePolicy` 24h verification lease fails closed on expiry/invalid/pricing mismatch; `FreeModelWatch` reports `newly-free`/`expired`/`became-paid`/`became-unverified`/`removed`; `assessFreeModel`/`selectVerifiedReplacement` pick the ranked replacement; durable `rotationPending` intent persisted in `RuntimeStateStore` (`tests/free-lifecycle.test.ts`, `tests/plugin.test.ts`) |
+| Proactive free-model rotation & TTL lease | **VERIFIED** — `FreePolicy` 24h verification lease fails closed on expiry/invalid/pricing mismatch; `FreeModelWatch` reports `newly-free`/`expired`/`became-paid`/`became-unverified`/`removed`; `assessFreeModel`/`selectVerifiedReplacement` pick the ranked replacement; durable `rotationPending` intent persisted in `RuntimeStateStore`; `FallbackPolicy.decide` skips RETRY and switches to the replacement when rotation matches the failed model (`tests/free-lifecycle.test.ts`, `tests/plugin.test.ts`, `tests/fallback.test.ts`) |
 | Interrupted tool execution (live) | **VERIFIED for user abort** — running `bash` tool aborted via `session.abort()`; final output contains `User aborted the command`, assistant `MessageAbortedError`, plugin ignored the non-recoverable error and wrote no checkpoint (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`); provider failure during a running tool call remains **PARTIAL/UNKNOWN** |
+| Headless `opencode run` fallback capture | **LIMITATION** — headless `opencode run` exits before async recovery (checkpoint → fork → resume) completes; all live fallback evidence captured in `opencode serve` mode (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`) |

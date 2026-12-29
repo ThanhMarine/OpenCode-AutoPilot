@@ -1,6 +1,6 @@
 # Task List - Hoàn thiện OpenCode AutoPilot
 
-> Kế hoạch chi tiết: `tasks/plan.md` (lập 2026-12-29, baseline `84a52dd`, 619/619 tests, 35 suites).
+> Kế hoạch chi tiết: `tasks/plan.md` (lập 2026-12-29, baseline `84a52dd`, 623/623 tests, 35 suites).
 > Todos 1-9: **xong** (đã verify xanh qua `npm run verify`). Phiên bản: **0.3.0** (tag local `v0.3.0`; push BLOCKED vì chưa có git remote).
 
 ## Phase 1: Discovery & catalog completeness
@@ -50,7 +50,7 @@
 ## Phase 3: Docs consistency & release closure
 
 - [x] **Task 8:** Đồng bộ tài liệu stale + tăng cường docs gate
-  - Đã sửa: `MODEL_CATALOG` switchModel BROKEN (1.19.5), `SKILL_MANAGER` activation/§13, `Build_checklist` Phase 3 row, `ORCHESTRATION` approval CLI, `RELEASE` v0.3.0 + quota UNKNOWN + autoContinue; count khớp 619/35; docs gate xanh
+  - Đã sửa: `MODEL_CATALOG` switchModel BROKEN (1.19.5), `SKILL_MANAGER` activation/§13, `Build_checklist` Phase 3 row, `ORCHESTRATION` approval CLI, `RELEASE` v0.3.0 + quota UNKNOWN + autoContinue; count khớp 623/35; docs gate xanh
   - Verify: `npm run build && npm run docs:check`, `npm run verify` — xanh
   - Depends: Tasks 1-7 | Scope: Small | Files: `docs/MODEL_CATALOG.md`, `docs/SKILL_MANAGER.md`, `Build_checklist.md`, `docs/ORCHESTRATION.md`, `docs/RELEASE.md`, `README.md`, count docs
 - [x] **Task 9:** Chốt release + quyết định push
@@ -92,7 +92,7 @@
   - Files: `docs/FALLBACK_POLICY.md`, `docs/RELEASE.md`.
 
 - [x] **Task 4.4:** Chốt Phase 4: full gate xanh, commit + tag local
-  - `npm run verify` → 619/619 tests, 35 suites, typecheck/lint/build/docs:check clean.
+  - `npm run verify` → 623/623 tests, 35 suites, typecheck/lint/build/docs:check clean.
   - Commit + tag local (push BLOCKED: chưa có git remote).
   - Files: tất cả file đã thay đổi.
 
