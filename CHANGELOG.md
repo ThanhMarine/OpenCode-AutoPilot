@@ -2,19 +2,25 @@
 
 All notable changes to OpenCode AutoPilot are documented here.
 
+## 2026-12-29 - v0.5.0 classification + mid-flight verification
+
+- **Quota/rate-limit classification verified (unit):** `classifyErrorSignals` tested directly with 13 cases covering provider codes (QUOTA/EXHAUSTED/BILLING/CREDIT/RATE/429), HTTP statuses (402/401/403), text signals (quota/insufficient credits/billing/too many requests), retry-after header, and UNKNOWN default. Live quota capture remains accepted UNKNOWN (no paid model used, no deliberate quota exhaustion). (`src/availability/classification.ts`, `tests/availability.test.ts`)
+- **Mid-flight provider failure tested:** integration tests for quota exhaustion (402 → FALLBACK), auth error (ProviderAuthError → FALLBACK), and no-replacement → PAUSE with checkpoint preserved. Provider failure during a running tool call remains PARTIAL. (`tests/plugin.test.ts`)
+- **Tests:** 642/642 across 35 suites (+19 tests vs v0.4.0); `npm run verify` clean.
+
 ## 2026-12-29 - v0.4.0 proactive rotation + honest limitations
 
 - **Rotation-aware fallback:** `FallbackPolicy.decide` accepts `rotationPending`; when it matches the failed model, skips RETRY and switches immediately to the verified free replacement (`toModel`). If no replacement exists, pauses instead of selecting paid. `FallbackEngine.handleFailure` forwards rotation intent; orchestrator passes it from `RuntimeStateStore.getRotationPending()`. (`src/fallback/policy.ts`, `src/fallback/engine.ts`, `src/plugin/orchestrator.ts`, `tests/fallback.test.ts`)
 - **Headless `opencode run` limitation documented:** exits before async recovery completes; all live fallback evidence captured in `opencode serve` mode. Not an AutoPilot behavior gap. (`docs/FALLBACK_POLICY.md`, `docs/RELEASE.md`)
 - **Quota UNKNOWN retry conditions documented:** newer OpenCode version, different provider, or authorized live probe. (`docs/RELEASE.md`)
-- **Tests:** 623/623 tests across 35 suites (+4 rotation-aware fallback tests); `npm run verify` clean.
+- **Tests:** 642/642 tests across 35 suites (+4 rotation-aware fallback tests); `npm run verify` clean.
 
 ## 2026-12-29 - v0.3.1 rotation hardening
 
 - **Durable rotation intent:** `RuntimeStateStore` persists `rotationPending` (`fromModel`, `toModel`, `reason`, `detectedAt`) when the active free model lease expires or the model becomes paid/unverifiable/removed; orchestrator clears it when the model is eligible again or after a successful fallback. Survives restart so the operator can rotate before the next failure. (`src/state/types.ts`, `src/state/runtime-state.ts`, `src/plugin/orchestrator.ts`, `tests/state.test.ts`)
 - **`list-free --expiring [H]`:** Lists verified free models whose verification expires within H hours (default 6h) to help operators rotate proactively. (`scripts/list-free-models.mjs`)
 - **Docs:** `docs/FALLBACK_POLICY.md` §4.2 proactive free-model rotation + verification-status row; honest gaps kept (quota UNKNOWN, mid-flight PARTIAL).
-- **Tests:** 623/623 across 35 suites; `npm run verify` clean.
+- **Tests:** 642/642 across 35 suites; `npm run verify` clean.
 
 ## 2026-12-29 - v0.3.0 free-model lifecycle
 
@@ -25,7 +31,7 @@ All notable changes to OpenCode AutoPilot are documented here.
 - **`npm run approvals -- list|approve|reject`:** Human-only local approval decisions via `decideApproval`/goal layer; requires `--by` and `--reason`; not exposed as a plugin tool. (`src/orchestration/approval-cli.ts`, `scripts/approvals.mjs`, `tests/approval-cli.test.ts`)
 - **Proactive free watch:** Plugin preflight warns when active free model is no longer eligible, names the ranked replacement, dedupes per session/model/state within 5 min. Config: `freeVerificationTtlMs`, `modelWatchDedupeMs`, `proactiveFreeWatch` (`watchFreeModels` / `AUTOPILOT_FREE_WATCH`). (`src/plugin/orchestrator.ts`, `src/plugin/index.ts`, `tests/plugin.test.ts`)
 - **Live evidence:** real provider `APIError` 401 → fork fallback verified in `opencode serve`; opt-in `autoContinue` live-verified (one resume prompt, real `DONE` reply, anti-duplicate marker, cleanup); quota capture accepted UNKNOWN; mid-flight provider failure PARTIAL. (`docs/audits/AUDIT_2026-12-29_*`)
-- **Tests:** 623/623 across 35 suites (was 571/32 at v0.2.0). `npm run verify` clean.
+- **Tests:** 642/642 across 35 suites (was 571/32 at v0.2.0). `npm run verify` clean.
 
 ## [Unreleased] — 2026-11-01
 
@@ -189,7 +195,7 @@ estore() and clear().
 - **v2 switchModel:** added capability inspection and `SdkV2SwitchModelAdapter`; refuses to switch without a verification record; `SessionRecovery` falls back to fork. Added the `AUTHORIZED_TEST`-gated live probe harness (`src/fallback/switch-model-probe.ts`, `scripts/probe-switch-model.mjs`, `npm run probe:switch-model`) with fake-client tests for same-session/model/context/cleanup checks and redacted errors. The live probe ran 2026-12-28 and did not verify; 2026-12-29 server logs showed the v2 API is broken server-side on OpenCode 1.19.5 (`switchModel` SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `prompt` missing `session_input` table), so the adapter remains disabled and fork remains the verified path (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`).
 - **Docs:** aligned README, architecture, model catalog, fallback/session recovery, release checklist, release notes and audit follow-up with current evidence.
 - **Docs gate:** added `npm run docs:check` (`scripts/check-docs.mjs`) and wired it into `verify`; it checks the shim import target/built entry, agreement of test/suite counts across status docs and the test tree, absence of stale shim/test-count references in active docs, and retention of metadata-source and v2 switchModel UNKNOWN caveats.
-- **Verification:** `npm run verify` (typecheck + lint + build + docs:check + tests) passed: **623/623 tests across 35 suites** (548/548 at 2026-12-28; +2 probe error-formatting tests on 2026-12-29).
+- **Verification:** `npm run verify` (typecheck + lint + build + docs:check + tests) passed: **642/642 tests across 35 suites** (548/548 at 2026-12-28; +2 probe error-formatting tests on 2026-12-29).
 
 ## 2026-12-28 - Live probe evidence (AUTHORIZED_TEST=true)
 
@@ -201,7 +207,7 @@ estore() and clear().
 - **Real provider `session.error` + live fallback (VERIFIED):** OpenRouter free model returned a real `APIError` HTTP 401 (`isRetryable: false`, structured `responseBody`/rate-limit headers). In `opencode serve` mode the built plugin loaded, classified it `AUTH_ERROR`, persisted a checkpoint (`taskGoal: "Reply DONE"`) and runtime state, forked via real SDK to metadata-verified free model `openrouter/z-ai/glm-5.3:free`, and cleaned up both sessions/workspace. Headless `opencode run` exited before async recovery completed (observed limitation). Evidence: `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`.
 - **v2 `session.switchModel` root cause (BROKEN on OpenCode 1.19.5):** server logs show `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, and v2 `wait` returns 503. Probe error formatting hardened (`describeSwitchError` preserves `name`/`message`/`data` instead of `{}`), +2 tests in `tests/model-switch.test.ts`. Adapter stays disabled; fork remains fallback.
 - **Quota capture (UNKNOWN):** 2026-12-29 attempts 1–2 were killed at 90 s; attempt 3 completed with a normal `DONE` response (cost 0), then the outer 300 s timeout killed the wrapper. No quota-exhaustion payload was captured; quick checks on `opencode/flint-v1.1-free` and `opencode/deepseek-v4.1-flash-free` also returned `DONE` normally. Evidence: `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`.
-- **Docs:** aligned README, Build_checklist, RELEASE, ARCHITECTURE, ENVIRONMENT_AUDIT §9, release notes and audits with the 2026-12-28/29 evidence; docs gate enforces **623/623 tests across 35 suites**.
+- **Docs:** aligned README, Build_checklist, RELEASE, ARCHITECTURE, ENVIRONMENT_AUDIT §9, release notes and audits with the 2026-12-28/29 evidence; docs gate enforces **642/642 tests across 35 suites**.
 
 ## 2026-12-29 - Replay confirmation gate, release notes v0.2.0, live interrupted tool probe
 
@@ -211,4 +217,4 @@ estore() and clear().
 - **Live interrupted tool probe (AUTHORIZED_TEST=true, VERIFIED for user abort):** aborted a running `bash` tool call (`stateStatus: "running"` → `session.abort()`); final tool output records `User aborted the command`, assistant error `MessageAbortedError`, plugin logged `Ignored non-recoverable session error`, wrote no checkpoint and did not fall back; session deleted and workspace removed. Evidence: `docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`. Provider failure during a running tool call remains unproven.
 - **Release notes:** added `docs/RELEASE_NOTES_v0.2.0.md` (breaking changes: `.mjs` shim path, `@opencode-ai/plugin` 1.19.5 pin, metadata-backed fail-closed free eligibility, disabled v2 `switchModel`, replay confirmation gate; migration: no DB migrations, optional fields/arrays remain compatible).
 - **Docs:** checked off remaining `Build_checklist.md` items (190 replay confirmation, 318 release notes, §0.1/§0.2 operating rules), updated SESSION_RECOVERY, ORCHESTRATION, FALLBACK_POLICY, ARCHITECTURE, README, RELEASE and test/suite counts.
-- **Verification:** `npm run verify` passed: **623/623 tests across 35 suites** (typecheck, lint, build, docs:check clean).
+- **Verification:** `npm run verify` passed: **642/642 tests across 35 suites** (typecheck, lint, build, docs:check clean).

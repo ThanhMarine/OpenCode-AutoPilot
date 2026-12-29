@@ -218,6 +218,65 @@ describe('PluginFallbackOrchestrator — safety guards', () => {
     expect(harness.fork).toHaveBeenCalledTimes(1);
   });
 
+  function quotaExhaustedEvent(sessionID = 'ses_src') {
+    return {
+      type: 'session.error',
+      properties: {
+        sessionID,
+        error: {
+          name: 'APIError',
+          data: { statusCode: 402, message: 'Quota exhausted for this model', isRetryable: false }
+        }
+      }
+    };
+  }
+
+  function authErrorEvent(sessionID = 'ses_src') {
+    return {
+      type: 'session.error',
+      properties: {
+        sessionID,
+        error: {
+          name: 'ProviderAuthError',
+          data: { message: 'Invalid API key', isRetryable: false }
+        }
+      }
+    };
+  }
+
+  it('handles mid-flight provider quota exhaustion by falling back to a free model', async () => {
+    const harness = makeHarness();
+
+    const outcome = await harness.orchestrator.handleSessionError(quotaExhaustedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.newSessionId).toBe('ses_forked');
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles mid-flight provider auth error by falling back to a free model', async () => {
+    const harness = makeHarness();
+
+    const outcome = await harness.orchestrator.handleSessionError(authErrorEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.newSessionId).toBe('ses_forked');
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+  });
+
+  it('pauses with checkpoint when mid-flight error occurs and no replacement is available', async () => {
+    const harness = makeHarness({ candidates: [] });
+
+    const outcome = await harness.orchestrator.handleSessionError(quotaExhaustedEvent());
+
+    expect(outcome.action).toBe('PAUSE');
+    expect(outcome.reason).toContain('No eligible free models');
+    expect(harness.fork).not.toHaveBeenCalled();
+    const saved = harness.store.load();
+    expect(saved.ok).toBe(true);
+    expect(saved.data?.checkpoints).toHaveLength(1);
+  });
+
   it('pauses with a checkpoint when discovery yields no candidates', async () => {
     const harness = makeHarness({ candidates: [] });
 

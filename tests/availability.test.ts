@@ -12,6 +12,7 @@ import {
 } from '../src/availability/states.js';
 import { AvailabilityMonitor } from '../src/availability/monitor.js';
 import { AvailabilityVerifier } from '../src/availability/verifier.js';
+import { classifyErrorSignals } from '../src/availability/classification.js';
 
 describe('Availability States', () => {
   it('has all required states', () => {
@@ -357,5 +358,95 @@ describe('AvailabilityVerifier', () => {
     
     const { state, reason } = (verifier as any).classifyError(error);
     expect(state).toBe('UNKNOWN');
+  });
+});
+
+describe('classifyErrorSignals (quota / rate-limit)', () => {
+  it('classifies provider code containing QUOTA as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', code: 'QUOTA_EXCEEDED', message: 'quota exceeded' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+    expect(result.reason).toContain('Quota exhausted');
+  });
+
+  it('classifies provider code containing EXHAUSTED as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', code: 'INSUFFICIENT_QUOTA', message: 'insufficient quota' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies provider code containing BILLING as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', code: 'BILLING_NOT_ENABLED', message: 'billing not enabled' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies HTTP status 402 as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', statusCode: 402, message: 'payment required' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies HTTP status 403 with quota text as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', statusCode: 403, message: 'quota exhausted for this model' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies HTTP status 403 without quota text as REQUEST_REJECTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', statusCode: 403, message: 'forbidden' });
+    expect(result.state).toBe('REQUEST_REJECTED');
+  });
+
+  it('classifies provider code containing RATE as RATE_LIMITED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', code: 'RATE_LIMIT_EXCEEDED', message: 'too many requests' });
+    expect(result.state).toBe('RATE_LIMITED');
+  });
+
+  it('classifies HTTP status 429 as RATE_LIMITED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', statusCode: 429, message: 'too many requests' });
+    expect(result.state).toBe('RATE_LIMITED');
+    expect(result.retryAfterMs).toBeUndefined();
+  });
+
+  it('extracts retry-after header for RATE_LIMITED', () => {
+    const result = classifyErrorSignals({
+      name: 'ApiError',
+      statusCode: 429,
+      message: 'too many requests',
+      responseHeaders: { 'retry-after': '30' }
+    });
+    expect(result.state).toBe('RATE_LIMITED');
+    expect(result.retryAfterMs).toBe(30000);
+  });
+
+  it('classifies text containing quota as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', message: 'Your quota has been exhausted' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies text containing insufficient credits as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', message: 'insufficient credits remaining' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies text containing billing as QUOTA_EXHAUSTED', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', message: 'billing account not found' });
+    expect(result.state).toBe('QUOTA_EXHAUSTED');
+  });
+
+  it('classifies HTTP status 401 as AUTH_ERROR', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', statusCode: 401, message: 'invalid api key' });
+    expect(result.state).toBe('AUTH_ERROR');
+  });
+
+  it('classifies provider code containing AUTH as AUTH_ERROR', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', code: 'UNAUTHORIZED', message: 'unauthorized' });
+    expect(result.state).toBe('AUTH_ERROR');
+  });
+
+  it('classifies retryable flag without specific match as PROVIDER_UNAVAILABLE', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', message: 'something failed', isRetryable: true });
+    expect(result.state).toBe('PROVIDER_UNAVAILABLE');
+  });
+
+  it('defaults to UNKNOWN for unrecognized errors', () => {
+    const result = classifyErrorSignals({ name: 'ApiError', message: 'some weird error' });
+    expect(result.state).toBe('UNKNOWN');
   });
 });

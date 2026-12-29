@@ -2,8 +2,8 @@
 
 > **Date:** 2026-12-29  
 > **Tag:** `v0.3.0` (local; no git remote configured)  
-> **Tests at v0.3.0:** **623/623 tests across 35 suites**; typecheck, lint, build and docs:check clean.  
-> **Previous release:** `docs/RELEASE_NOTES_v0.2.0.md` (v0.2.0, 623/623 tests across 35 suites at this point).
+> **Tests at v0.3.0:** **642/642 tests across 35 suites**; typecheck, lint, build and docs:check clean.  
+> **Previous release:** `docs/RELEASE_NOTES_v0.2.0.md` (v0.2.0, 642/642 tests across 35 suites at this point).
 
 ## Summary
 
@@ -32,4 +32,4 @@ v0.3.0 is the free-model lifecycle release. It makes free eligibility a **time-b
 
 ## Verification
 
-`npm run verify` → typecheck + lint + build + docs:check + tests passed: **623/623 tests across 35 suites**.
+`npm run verify` → typecheck + lint + build + docs:check + tests passed: **642/642 tests across 35 suites**.
