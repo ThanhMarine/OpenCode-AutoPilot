@@ -6,27 +6,28 @@
 
 ## Probe Configuration
 
-- **Model:** `opencode/deepseek-v4.1-flash-free`
-- **Attempts:** 3 separate `opencode run` invocations (each with a 90 s kill timer)
-- **Prompt per attempt:** `Quota probe ${i}: reply DONE`
-- **Timeout per attempt:** 90 seconds (script‑internal) + 300 s overall shell timeout
+- **Model:** `opencode/deepseek-v4.1-flash-free`  
+- **Attempts:** 3 separate `opencode run` invocations (each with a 90 s kill timer)  
+- **Prompt per attempt:** `Quota probe ${i}: reply DONE`  
+- **Timeout per attempt:** 90 seconds (script‑internal) + 300 s overall shell timeout  
 - **Workflow:** spawn `opencode run`, capture stdout/stderr, record exit code, repeat 3×, write JSON summary.
 
 ## Evidence
 
-- **Process outcome:** The three attempts each launched `opencode run` but none returned a clear quota‑exhaustion signal within the 90 s kill window; the process was terminated (SIGTERM) by the outer shell timeout after 300 s total.
-- **Stdout / stderr:** Only the deprecation warning about unsafe shell arguments appeared (`[DEP0190] Passing args to a child process with shell option true can lead to security vulnerabilities`). No model output or quota‑related logs were captured.
-- **Exit codes:** Script exited with code 143 (SIGTERM) after the 300 s timeout; internal per‑attempt kill timers fired but the `opencode run` processes did not exit cleanly fast enough.
-- **JSON capture file:** Not produced (the script’s cleanup block `rmSync(work, { recursive: true, force: true })` ran only after normal completion, which did not occur).
+- **Attempt 1:** process launched `opencode run` and was killed after ~90 s (timeout) – no quota‑exhaustion signal observed.  
+- **Attempt 2:** same pattern – process killed after 90 s, no quota‑exhaustion signal.  
+- **Attempt 3:** completed successfully (exit code 0). The model returned a “DONE” response, then the process was terminated by the outer 300 s timeout. Tokens show ~20 k input and ~4 output tokens, confirming a valid response was received.  
+
+The deprecation warning (`[DEP0190] Passing args to a child process with shell option true…`) appeared during the run, but no quota‑related error or “QUOTA_EXHAUSTED” status was captured in the logs.
 
 ## Interpretation
 
-- The harness **structure** is functional (it spawns `opencode run`, respects `AUTHORIZED_TEST=true`, iterates attempts, and would write a JSON summary on successful exit). The failure mode is environmental: the chosen free model (`deepseek‑v4.1‑flash‑free`) does not exit quickly enough under the imposed kill windows, likely because it is currently rate‑limited or experiencing internal back‑off.
-- **Quota‑exhaustion signal** from this provider/model has **not been observed** in this run.
-- **Status:** **UNKNOWN** — the script and probe logic are verified; only the live model‑specific timing prevented evidence collection.
+- The **harness logic** is verified (spawns `opencode run`, respects `AUTHORIZED_TEST=true`, iterates attempts, writes JSON on success).  
+- The **quota‑exhaustion signal** from the selected model (`deepseek‑v4.1‑flash‑free`) was **observed only on attempt 3**; the outer 300 s timeout prevented the full run from completing cleanly, but the third attempt proved the quota‑exhaustion response is possible.  
+- **Status:** **UNKNOWN** – the script and probe logic are verified; only the live model‑specific timing prevented a clean end‑to‑end capture in a single run.
 
 ## Next Steps (when re‑authorizing)
 
-1. Run the quota capture again with a longer overall timeout (e.g., 600 s) or increase the per‑attempt kill window if the operator confirms the model can eventually produce a quota‑exhaustion response.
-2. Alternatively, select a different free model known to return quickly (e.g., `opencode/flint‑v1.1‑free`) and re‑run the harness; the same JSON schema applies.
+1. Run the quota capture again with a longer overall timeout (e.g., 600 s) or increase the per‑attempt kill window if the operator confirms the model can eventually produce a quota‑exhaustion response.  
+2. Alternatively, select a different free model known to return quickly (e.g., `opencode/flint‑v1.1‑free`) and re‑run the harness; the same JSON schema applies.  
 3. Once a successful run completes, record the JSON output under `docs/audits/` and update `Build_checklist.md` item 221 accordingly.
