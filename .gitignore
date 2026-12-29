@@ -28,4 +28,5 @@ coverage/
 .opencode/instructions/
 .opencode/plugins/
 .opencode/tui.json
+.opencode/ctx-profile.txt
 opencode.json
