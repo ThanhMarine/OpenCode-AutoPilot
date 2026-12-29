@@ -5,8 +5,8 @@
 
 ## 1. Pre-release gate (must all pass)
 
-- [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-28.
-- [x] Test count recorded: **548/548 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-29.
+- [x] Test count recorded: **550/550 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
 - [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
 - [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
 - [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
@@ -22,24 +22,25 @@
 
 ### Optional / evidence-gated
 
-- [ ] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true npm run probe:switch-model` after build): runtime exposure/behavior **UNKNOWN**. Default fallback remains `session.fork`; adapter is verified-gated.
-- [ ] Real quota-exhaustion / mid-flight interruption capture: **UNKNOWN** (not authorized/exhausted).
+- [x] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true npm run probe:switch-model` after build) ran 2026-12-28; 2026-12-29 server-log diagnosis showed the v2 API is broken server-side on OpenCode 1.19.5 (`switchModel` SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `prompt` `no such table: session_input`; v2 `wait` 503). Adapter stays disabled; verified `session.fork` remains default fallback. Evidence: `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`.
+- [ ] Real quota-exhaustion / mid-flight interruption capture: quota **UNKNOWN** (2026-12-29 third attempt returned normal `DONE`, no quota error; `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`); mid-flight **PARTIAL** (2026-12-28 real streamed turn interrupted; `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`).
+- [x] Real provider `session.error` capture and live plugin fallback verified 2026-12-29: OpenRouter free model returned real `APIError` 401; in `opencode serve` mode plugin classified `AUTH_ERROR`, persisted checkpoint/runtime state, forked via SDK to metadata-verified free model `openrouter/z-ai/glm-5.3:free`, cleaned up (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).
 
 ## 3. Documentation
 
-- [ ] `README.md` status line current.
-- [ ] `Build_checklist.md` gate evidence current.
-- [ ] `docs/SKILL_MANAGER.md` status current.
-- [ ] `CHANGELOG.md` entry for this release.
-- [ ] Audit docs under `docs/audits/` referenced.
+- [x] `README.md` status line current (updated 2026-12-29).
+- [x] `Build_checklist.md` gate evidence current (updated 2026-12-29).
+- [x] `docs/SKILL_MANAGER.md` status current (core complete 2026-11-06).
+- [x] `CHANGELOG.md` entry for this release (2026-12-28/29 entries current).
+- [x] Audit docs under `docs/audits/` referenced (including 2026-12-28/29 live probes).
 
 ## 4. Live verification (authorized only)
 
-- [ ] `AUTHORIZED_TEST=true` explicitly set by the operator.
-- [ ] Live turn tracking probe exits 0.
-- [ ] Assistant evidence probe exits 0.
-- [ ] v2 `switchModel` probe recorded in `docs/audits/` before enabling the switch adapter.
-- [ ] Session and workspace cleaned up after probes.
+- [x] `AUTHORIZED_TEST=true` explicitly set by the operator (standing authorization; used for 2026-12-28/29 probes).
+- [x] Live turn tracking probe exits 0 (verified 2026-11-03; `AUDIT_2026-11-03_TURN_TRACKING.md`).
+- [x] Assistant evidence probe exits 0 (verified 2026-11-06; `AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md`).
+- [x] v2 `switchModel` probe recorded in `docs/audits/` before enabling the switch adapter (probe ran 2026-12-28 and diagnosed broken on OpenCode 1.19.5; adapter remains disabled).
+- [x] Session and workspace cleaned up after probes (all 2026-12-28/29 audit entries record cleanup).
 
 ## 5. Release steps
 

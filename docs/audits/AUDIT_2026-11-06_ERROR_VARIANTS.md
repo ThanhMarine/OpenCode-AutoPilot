@@ -56,6 +56,10 @@ to trigger specific provider error conditions (quota exhaustion, rate limiting, 
 interruption) on demand in this environment. These caveats remain explicitly documented and
 are not closed.
 
+## Update 2026-12-29
+
+A real provider `APIError` (HTTP 401, `isRetryable: false`, structured `responseBody` and rate-limit headers) from `openrouter/google/gemma-4-26b-a4b-it:free` was captured, and the built plugin handled it live in `opencode serve` mode: `session.error` → `AUTH_ERROR` → checkpoint → SDK fork to metadata-verified free model `openrouter/z-ai/glm-5.3:free` → cleanup. See `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`. Quota-exhausted and rate-limited live payload variants remain **UNKNOWN**.
+
 ## Reproduce
 
 ```powershell

@@ -57,8 +57,8 @@ npm run probe:switch-model
 - Save the JSON evidence as a new `docs/audits/AUDIT_<date>_SWITCH_MODEL_LIVE.md` and
   only then pass `{ verified: true, verifiedAt, evidence }` to `SdkV2SwitchModelAdapter`.
 
-## Status
+## Status (updated 2026-12-29)
 
-- Harness: **VERIFIED (code + fake‑client tests, 16/16)**
-- Live runtime behavior of v2 `switchModel`: **UNKNOWN (probe not run)**
-- Default fallback remains the live‑verified `session.fork` path.
+- Harness: **VERIFIED (code + fake‑client tests, now 18/18 after error-formatting hardening)**
+- Live runtime behavior of v2 `switchModel`: **BROKEN on OpenCode 1.19.5** — live probe ran 2026-12-28 (see `AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`); 2026-12-29 server logs showed SQLite `FOREIGN KEY constraint failed` on `session_message` for `switchModel` and `no such table: session_input` for v2 `prompt`. Adapter stays disabled.
+- Default fallback remains the live‑verified `session.fork` path; real provider `APIError` 401 fallback verified 2026-12-29 (`AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).

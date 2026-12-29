@@ -22,9 +22,10 @@ The deprecation warning (`[DEP0190] Passing args to a child process with shell o
 
 ## Interpretation
 
-- The **harness logic** is verified (spawns `opencode run`, respects `AUTHORIZED_TEST=true`, iterates attempts, writes JSON on success).  
-- The **quota‑exhaustion signal** from the selected model (`deepseek‑v4.1‑flash‑free`) was **observed only on attempt 3**; the outer 300 s timeout prevented the full run from completing cleanly, but the third attempt proved the quota‑exhaustion response is possible.  
-- **Status:** **UNKNOWN** – the script and probe logic are verified; only the live model‑specific timing prevented a clean end‑to‑end capture in a single run.
+- The **harness logic** is partly verified (spawns `opencode run`, respects `AUTHORIZED_TEST=true`, iterates attempts); its outer wrapper timed out at 300 s before writing the summary JSON.
+- **Attempt 3 returned a normal successful response** (`DONE`, ~20k input tokens, cost 0) — **no quota-exhaustion error or payload was observed**; earlier attempts were simply slow/killed at 90 s. This does not demonstrate that a quota-exhaustion response is reachable.
+- Quick follow-up checks on 2026-12-29: `opencode/flint-v1.1-free` and `opencode/deepseek-v4.1-flash-free` both returned `DONE` (exit 0, cost 0, ~21 s and ~10.5 s). An OpenRouter free call (`openrouter/google/gemma-4-26b-a4b-it:free`) returned a real **401 `APIError` (`User not found.`)**, which is an auth failure, not quota exhaustion.
+- **Status:** **UNKNOWN** — no real quota-exhausted `session.error` payload has been captured; classification logic remains unit-tested only.
 
 ## Next Steps (when re‑authorizing)
 

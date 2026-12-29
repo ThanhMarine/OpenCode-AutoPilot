@@ -3,7 +3,7 @@
 > **Date:** 2026-11-06 (historical release snapshot)
 > **Tag:** `v0.1.0` (local)
 > **Tests at v0.1.0:** 507/507 across 26 suites; typecheck, lint and build clean.
-> **Current post-hardening verify (2026-12-28):** 548/548 across 31 suites — see `docs/RELEASE.md` and `docs/ENVIRONMENT_AUDIT.md` §9.
+> **Current post-hardening verify (2026-12-29):** 550/550 across 31 suites — see `docs/RELEASE.md` and `docs/ENVIRONMENT_AUDIT.md` §9.
 
 ## Summary
 
@@ -44,13 +44,13 @@ verified, plus production hardening (observability and release tooling).
 
 ## Known limitations (honest)
 
-- Mid-flight interruption: **PARTIAL** (unit/integration covered; real interrupted turn not captured).
+- Mid-flight interruption: **PARTIAL** (unit/integration covered; a real streamed turn killed at 8 s captured 2026-12-28 in `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`; interrupted tool execution and end-to-end resume still unproven).
 - Quota-exhaustion detection logic is unit-tested for quota-exhausted codes and
   `isRetryable` signals; real end-to-end quota-exhausted payload capture is
-  **UNKNOWN** (live provider calls hang — see
-  `docs/audits/AUDIT_2026-11-06_ERROR_VARIANTS.md`).
-- Real structured `session.error` payload: **PARTIALLY VERIFIED** (one `UnknownError` payload captured;
-  other provider variants not yet captured).
+  **UNKNOWN** (2026-12-29 capture attempt 3 returned a normal `DONE` response; see
+  `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md` and `docs/audits/AUDIT_2026-11-06_ERROR_VARIANTS.md`).
+- Real structured `session.error` payload: **VERIFIED for auth/unknown variants** — real `UnknownError` (2026-11-06) and real OpenRouter `APIError` 401 (2026-12-29) captured, with live `opencode serve` plugin fallback verified for the 401 (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`); quota/rate-limit live variants remain UNKNOWN.
+- v2 `session.switchModel`: **BROKEN server-side on OpenCode 1.19.5** (SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 prompt missing `session_input` table); adapter remains disabled and fork remains the verified path (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`).
 - Content scanner is advisory; paraphrased attacks can evade it.
 
 ## Verification
@@ -60,7 +60,7 @@ npm run verify   # typecheck + lint + build + test
 ```
 
 Result at v0.1.0: **507/507 tests across 26 suites**, all green.
-Current post-hardening result (2026-12-28): **548/548 tests across 31 suites**, all green.
+Current post-hardening result (2026-12-29): **550/550 tests across 31 suites**, all green.
 
 ## Live evidence
 
@@ -77,6 +77,7 @@ Current post-hardening result (2026-12-28): **548/548 tests across 31 suites**, 
 - `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`
 - `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`
 - `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`
+- `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`
 
 ## Upgrade notes
 

@@ -51,8 +51,9 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Live model availability probe | **VERIFIED — 2/3 free models AVAILABLE (4.6–5.2 s)** |
 | Real session fork on failure (platform primitive) | **VERIFIED — context preserved across model change** |
 | `FallbackEngine` wired to real fork | **VERIFIED — 2026-11-02 follow-up**: `SdkSessionForker` live test, `forkMode: 'sdk'`, context preserved; fork failure → `PAUSE` / `FORK_FAILED` (unit-tested) |
-| Quota exhaustion detection | **UNKNOWN** — cannot test without exhausting an account (not authorized) |
+| Quota exhaustion detection | **UNKNOWN** — unit-tested; 2026-12-29 live capture attempt returned a normal `DONE` response, no quota-exhaustion payload captured (`docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`) |
+| Real provider `session.error` → fallback | **VERIFIED 2026-12-29** — OpenRouter `APIError` 401 → plugin `AUTH_ERROR` → checkpoint → real SDK fork to metadata-verified free model → cleanup in `opencode serve` (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`) |
 | Metadata-backed free candidate gating | **VERIFIED** — Zen/OpenRouter adapters fail closed to `INELIGIBLE_UNKNOWN` on missing/paid/non-chat/network failure (`tests/provider-adapters.test.ts`) |
 | Async availability verifier | **VERIFIED** — non-blocking probe runner, timed delay and auth gate; no `execSync`/busy-wait (`tests/availability.test.ts`) |
-| v2 `switchModel` fallback strategy | **CODE + FAKE-SDK TESTS**; gated probe harness `npm run probe:switch-model` (live **NOT RUN**), runtime exposure **UNKNOWN**, default remains fork |
+| v2 `switchModel` fallback strategy | **BROKEN on OpenCode 1.19.5** — live probe 2026-12-28 and server-log diagnosis 2026-12-29: `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, v2 `wait` returns 503; adapter stays disabled, default remains verified fork (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`) |
 | Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |

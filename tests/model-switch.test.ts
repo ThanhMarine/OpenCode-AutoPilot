@@ -301,6 +301,56 @@ describe('v2 switchModel live probe harness', () => {
     expect(evidence.verified).toBe(false);
   });
 
+  it('captures thrown Error name/message/data instead of serializing to {}', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi.fn().mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const thrown = Object.assign(new Error('Unexpected server error'), {
+      name: 'UnknownError',
+      data: { message: 'Unexpected server error', ref: 'err_test123', statusCode: 500 }
+    });
+    const switchModel = vi.fn().mockRejectedValue(thrown);
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.error).not.toBe('{}');
+    expect(evidence.error).toContain('UnknownError');
+    expect(evidence.error).toContain('Unexpected server error');
+    expect(evidence.error).toContain('err_test123');
+    expect(evidence.switchSucceeded).toBe(false);
+    expect(evidence.verified).toBe(false);
+    expect(evidence.cleanup).toEqual({ sessionDeleted: true, error: null });
+  });
+
+  it('formats structured switch error name/data and redacts secrets', async () => {
+    const create = vi.fn().mockResolvedValue({ data: { id: 'ses_probe' } });
+    const prompt = vi.fn().mockResolvedValueOnce(promptResponse('model-a-free', 'ACK'));
+    const del = vi.fn().mockResolvedValue({ data: true });
+    const switchModel = vi.fn().mockResolvedValue({
+      error: {
+        name: 'UnknownError',
+        data: { message: 'Bearer secret-token-value123', ref: 'err_abc', statusCode: 500 }
+      }
+    });
+    const client = {
+      session: { create, prompt, delete: del },
+      v2: { session: { switchModel } }
+    };
+
+    const evidence = await runSwitchModelProbe({ client, modelA, modelB, number });
+
+    expect(evidence.switchSucceeded).toBe(false);
+    expect(evidence.switchError).toContain('UnknownError');
+    expect(evidence.switchError).toContain('err_abc');
+    expect(evidence.switchError).toContain('Bearer [redacted]');
+    expect(evidence.switchError).not.toContain('secret-token-value123');
+    expect(evidence.verified).toBe(false);
+  });
+
   it('returns unavailable evidence without creating a session when switchModel is absent', async () => {
     const create = vi.fn();
     const client = { session: { create, prompt: vi.fn(), delete: vi.fn() } };

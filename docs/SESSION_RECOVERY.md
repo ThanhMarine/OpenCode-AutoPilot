@@ -1,6 +1,6 @@
 # Session Recovery — OpenCode AutoPilot
 
-> Implements `Build_checklist.md` §4.2. Last updated: 2026-12-28 (Phase 1 hardening).
+> Implements `Build_checklist.md` §4.2. Last updated: 2026-12-29 (live probe evidence).
 
 ## 1. OpenCode session capabilities (installed v1.19.5)
 
@@ -8,8 +8,9 @@ Verified from installed type definitions (`@opencode-ai/plugin/dist/index.d.ts`)
 
 - `session.messages()`, `session.fork()`, `session.diff()` exist. (**VERIFIED** — types)
 - v1 SDK 1.19.5 has **no direct "swap model on current session" API**; fallback defaults to `session.fork()`. (**VERIFIED** — types)
-- v2 SDK 1.19.5 declares `client.v2.session.switchModel` (`POST /api/session/{sessionID}/model`), but whether the plugin runtime exposes it and whether it behaves correctly is **UNKNOWN**. `SdkV2SwitchModelAdapter` refuses to call it unless a verification record exists and `SessionRecovery` falls back to the verified fork path on failure. (**VERIFIED** code/tests; runtime **UNKNOWN**)
-- The opt-in live probe is `npm run probe:switch-model` (`scripts/probe-switch-model.mjs` + `src/fallback/switch-model-probe.ts`). It refuses to run unless `AUTHORIZED_TEST=true`, uses metadata-verified free models in an isolated temp workspace, checks that the same session ID reports model B with the remembered number, and deletes the session. Its result must be recorded under `docs/audits/` before enabling the adapter. (**VERIFIED** fake-client tests; live probe **NOT RUN**)
+- v2 SDK 1.19.5 declares `client.v2.session.switchModel` (`POST /api/session/{sessionID}/model`), but the live probe 2026-12-28 and server-log diagnosis 2026-12-29 show the v2 API is **broken server-side on OpenCode 1.19.5**: `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, and v2 `wait` returns 503. `SdkV2SwitchModelAdapter` refuses to call it unless a verification record exists and `SessionRecovery` falls back to the verified fork path on failure. (**VERIFIED** code/tests; runtime **BROKEN** on 1.19.5, `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`)
+- The opt-in live probe is `npm run probe:switch-model` (`scripts/probe-switch-model.mjs` + `src/fallback/switch-model-probe.ts`). It refuses to run unless `AUTHORIZED_TEST=true`, uses metadata-verified free models in an isolated temp workspace, checks that the same session ID reports model B with the remembered number, and deletes the session. Its result must be recorded under `docs/audits/` before enabling the adapter; 2026-12-28 run did not verify and 2026-12-29 error reporting was hardened to preserve `name`/`message`/`data` instead of `{}`. (**VERIFIED** fake-client tests 18; live probe recorded, adapter disabled)
+- Live real-provider error handling: OpenRouter `APIError` 401 → checkpoint + real SDK fork to metadata-verified free model verified 2026-12-29 in `opencode serve` mode (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).
 
 ## 2. Checkpoint format (`RecoveryCheckpoint`)
 

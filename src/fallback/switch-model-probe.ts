@@ -1,9 +1,9 @@
 import {
+  describeSwitchError,
   inspectSwitchModelCapability,
   resolveSwitchModelCall,
   type SwitchModelCapability
 } from './model-switch.js';
-import { redactSensitiveText } from '../skills/redact.js';
 
 export interface SwitchProbeModelRef {
   provider: string;
@@ -117,13 +117,7 @@ function extractInfo(data: unknown): {
 }
 
 function describeError(error: unknown): string {
-  let text: string;
-  try {
-    text = typeof error === 'string' ? error : JSON.stringify(error);
-  } catch {
-    text = String(error);
-  }
-  return redactSensitiveText(text ?? 'unknown error').slice(0, 200);
+  return describeSwitchError(error);
 }
 
 export function assertSwitchModelProbeAuthorized(

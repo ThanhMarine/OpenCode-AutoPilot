@@ -67,7 +67,7 @@ collectCounts('README.md', /\((\d+) tests \/ (\d+) suites\)/g, 'phase table test
 collectCounts('docs/RELEASE.md', /\*\*(\d+)\/(\d+) across (\d+) suites\*\*/g, 'release gate test count', passedTotalSuites);
 collectCounts(
   'Build_checklist.md',
-  /(\d+)\/(\d+) across (\d+) suites \(VERIFIED 2026-12-28\)/g,
+  /(\d+)\/(\d+) across (\d+) suites \(VERIFIED 2026-12-29\)/g,
   'code-quality test count',
   passedTotalSuites
 );

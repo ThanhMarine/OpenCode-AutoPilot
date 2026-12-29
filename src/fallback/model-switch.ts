@@ -87,12 +87,63 @@ export function inspectSwitchModelCapability(client: unknown): SwitchModelCapabi
   };
 }
 
-function describeError(error: unknown): string {
-  let text: string;
+function stringifyDetail(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string') return value.length > 0 ? value : null;
   try {
-    text = typeof error === 'string' ? error : JSON.stringify(error);
+    const json = JSON.stringify(value);
+    if (json && json !== '{}' && json !== '[]' && json !== 'null') return json;
   } catch {
-    text = String(error);
+    // Fall through to String() for cyclic or otherwise unserializable values.
+  }
+  const text = String(value);
+  return text && text !== '[object Object]' ? text : null;
+}
+
+function describeRecord(record: Record<string, unknown>): string | null {
+  const parts: string[] = [];
+  const name = typeof record['name'] === 'string' ? record['name'] : null;
+  const message = typeof record['message'] === 'string' ? record['message'] : null;
+  if (name) parts.push(name);
+  if (message) parts.push(message);
+  const rest: Record<string, unknown> = { ...record };
+  delete rest['name'];
+  delete rest['message'];
+  if (Object.keys(rest).length > 0) {
+    const restText = stringifyDetail(rest);
+    if (restText) parts.push(restText);
+  }
+  return parts.length > 0 ? parts.join(': ') : stringifyDetail(record);
+}
+
+/**
+ * Convert an SDK/plugin error into a short, redacted, human-readable string.
+ * Handles `Error` instances (whose JSON form is `{}`), NamedError-shaped
+ * objects (`{ name, data: { message, ref, statusCode } }`) and thrown values.
+ */
+export function describeSwitchError(error: unknown): string {
+  let text: string | null = null;
+  if (typeof error === 'string') {
+    text = error;
+  } else if (error instanceof Error) {
+    const parts: string[] = [];
+    const name = error.name ? String(error.name) : '';
+    const message = error.message ? String(error.message) : '';
+    if (name && message) parts.push(`${name}: ${message}`);
+    else if (message) parts.push(message);
+    else if (name) parts.push(name);
+    const record = error as unknown as Record<string, unknown>;
+    for (const key of ['data', 'cause', 'body']) {
+      if (record[key] !== undefined && record[key] !== error) {
+        const detail = stringifyDetail(record[key]);
+        if (detail) parts.push(detail);
+      }
+    }
+    text = parts.length > 0 ? parts.join(' | ') : null;
+  } else if (typeof error === 'object' && error !== null) {
+    text = describeRecord(error as Record<string, unknown>);
+  } else {
+    text = stringifyDetail(error);
   }
   return redactSensitiveText(text ?? 'unknown error').slice(0, 200);
 }
@@ -150,7 +201,7 @@ export class SdkV2SwitchModelAdapter implements SessionModelSwitcher {
     });
 
     if (response?.error) {
-      throw new Error(`v2 session.switchModel failed: ${describeError(response.error)}`);
+      throw new Error(`v2 session.switchModel failed: ${describeSwitchError(response.error)}`);
     }
 
     return { sessionId: request.sessionId, mode: 'switch-model' };

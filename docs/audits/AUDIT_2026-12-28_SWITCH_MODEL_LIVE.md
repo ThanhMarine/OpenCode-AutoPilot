@@ -2,6 +2,7 @@
 
 > **Date:** 2026-12-28  
 > **Authorization:** `AUTHORIZED_TEST=true`  
+> **Updated:** 2026-12-29 (root-cause diagnosis added)  
 > **Goal:** Run the gated live-probe harness to verify whether `client.v2.session.switchModel` can switch a session's model without losing context.
 
 ## Probe Configuration
@@ -65,21 +66,36 @@ The probe produced the following JSON evidence (exit code 1 — live run did **n
 
 ## Interpretation
 
-- `sourceReply: "ACK"` confirms the **session creation and first prompt** against model A worked correctly.
-- `switchSucceeded: false` and `observedModel: {providerID: null, modelID: null}` indicate that the `switchModel` call did not return a valid model switch response — the endpoint either returned an error or the runtime did not produce a switch result under the given models.
+- `sourceReply: "ACK"` confirms the **session creation and first prompt** against model A worked correctly (legacy v1 session API).
+- `switchSucceeded: false` and `observedModel: {providerID: null, modelID: null}` indicate that the `switchModel` call threw before returning a usable result; the probe's old error formatter turned the `Error` instance into `{}` (fixed 2026-12-29: `describeSwitchError` now preserves `name`, `message` and nested `data`).
 - `workspaceRemoved: true` confirms cleanup succeeded.
 - **This live run does not verify** the switchModel adapter; `verified: false`. The adapter remains **disabled by default** and the fork path stays the verified fallback.
 
-## Next Steps (when operator re-authorizes)
+## Root-cause diagnosis (2026-12-29, AUTHORIZED_TEST=true)
 
-To potentially enable the adapter, the operator would need to:
+A follow-up diagnostic (`opencode serve --print-logs --log-level=DEBUG --pure --port=0`, v2 client from `@opencode-ai/sdk/v2/client`) isolated the server-side failure:
 
-1. Identify models where `switchModel` succeeds (same session ID, model B reported, context preserved).
-2. Record the JSON evidence under `docs/audits/` (e.g., `AUDIT_<date>_SWITCH_MODEL_LIVE.md` with `verified: true`).
-3. Only then pass `{ verified: true, verifiedAt, evidence }` to `SdkV2SwitchModelAdapter`; the adapter would then attempt `client.v2.session.switchModel` on subsequent failures.
+- **v2 `session.create` / `session.get`:** succeed (`create` response is double-wrapped: `result.data.data.id`); legacy v1 `session.delete` cleans the session up.
+- **v2 `session.switchModel` (`POST /api/session/{sessionID}/model`):** fails with `UnknownError` (`data.message: "Unexpected server error. Check server logs for details."`, `data.ref: "err_..."`). Server log tail at `V2Session.switchModel`:
+
+  ```text
+  EffectDrizzleQueryError ... insert into "session_message" ... params: ... (cause: SQLiteError: FOREIGN KEY constraint failed)
+  ```
+
+- **v2 `session.prompt` (`POST /api/session/{sessionID}/prompt`):** also fails with `UnknownError`. Server log tail at `V2Session.prompt`:
+
+  ```text
+  SQLiteError: no such table: session_input
+  ```
+
+- **v2 `session.wait`:** returns `ServiceUnavailableError` (`"Session wait is not available yet"`).
+- **v2 `session.messages`:** returns an empty result even for the created session.
+
+This is a **server-side persistence/schema failure in OpenCode 1.19.5**, not a model-pair or probe-configuration issue. Changing models cannot make v2 `switchModel` succeed on this installed version.
 
 ## Status
 
-- **Harness:** Verified functional (runs, creates sessions, prompts, switches, cleans up).
-- **Live runtime behavior:** **UNKNOWN** — this run did not verify; further model combinations may succeed.
+- **Harness:** Verified functional (runs, creates sessions, prompts, switches, cleans up); error reporting hardened 2026-12-29 to surface `name`/`message`/`data.ref` instead of `{}`, with fake-client tests (`tests/model-switch.test.ts`).
+- **Live runtime behavior:** **BROKEN / NOT SUPPORTED on OpenCode 1.19.5** — v2 `session.switchModel` hits a SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `session.prompt` hits `no such table: session_input`; v2 `session.wait` returns 503. The `SdkV2SwitchModelAdapter` stays **disabled**; no verification record exists.
 - **Default fallback:** `session.fork` remains the verified path.
+- **Re-test only after upgrading OpenCode:** rerun the gated probe on a newer OpenCode version and verify same-session ID, model B reported, remembered context preserved, and cleanup before recording `verified: true`.
