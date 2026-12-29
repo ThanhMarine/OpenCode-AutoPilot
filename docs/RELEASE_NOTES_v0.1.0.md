@@ -74,6 +74,9 @@ Current post-hardening result (2026-12-28): **548/548 tests across 31 suites**, 
 - `docs/audits/AUDIT_2026-11-06_LIVE_INTEGRATION_REVERIFY.md`
 - `docs/audits/AUDIT_2026-11-06_QUOTA_CAPTURE.md`
 - `docs/audits/AUDIT_2026-11-06_MIDFLIGHT.md`
+- `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`
+- `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`
+- `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`
 
 ## Upgrade notes
 

@@ -165,3 +165,12 @@ estore() and clear().
 - **Docs:** aligned README, architecture, model catalog, fallback/session recovery, release checklist, release notes and audit follow-up with current evidence.
 - **Docs gate:** added `npm run docs:check` (`scripts/check-docs.mjs`) and wired it into `verify`; it checks the shim import target/built entry, agreement of test/suite counts across status docs and the test tree, absence of stale shim/test-count references in active docs, and retention of metadata-source and v2 switchModel UNKNOWN caveats.
 - **Verification:** `npm run verify` (typecheck + lint + build + docs:check + tests) passed: **548/548 tests across 31 suites**.
+
+## 2026-12-28 - Live probe evidence (AUTHORIZED_TEST=true)
+
+- **v2 `session.switchModel` live probe:** ran against `opencode/flint-v1.1-free` → `opencode/mimo-v2.6-flash-free`. First prompt returned `ACK` (session/model A path works), but `switchSucceeded: false` and `observedModel: {providerID: null, modelID: null}` — the adapter remains **disabled** and the verified fork path stays the fallback. Evidence: `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`.
+- **Mid-flight interruption capture:** real streamed turn from `opencode/deepseek-v4.1-flash-free` was killed at 8 s; session/stream/partial content captured. Status **PARTIAL** (interruption proven; checkpoint/fork recovery end-to-end not yet demonstrated). Evidence: `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`.
+
+## 2026-12-29 - Quota capture attempt remains UNKNOWN
+
+- **Quota capture:** `capture-quota.mjs` ran with `AUTHORIZED_TEST=true` against `opencode/deepseek-v4.1-flash-free` but hit the 300 s shell timeout (exit 143 SIGTERM). Three internal attempts were launched; only the deprecation warning appeared and no quota-exhaustion JSON was produced. Harness logic is verified; the live signal remains **UNKNOWN**. Evidence: `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`.
