@@ -1,0 +1,151 @@
+Windows PowerShell 5.1
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+PS H:\OpenCode-AutoPilot> npm run verify
+
+> opencode-autopilot@0.5.0 verify
+> npm run typecheck && npm run lint && npm run build && npm run docs:check && npm test
+
+
+> opencode-autopilot@0.5.0 typecheck
+> tsc --noEmit
+
+
+> opencode-autopilot@0.5.0 lint
+> eslint src/**/*.ts
+
+
+> opencode-autopilot@0.5.0 build
+> tsc
+
+
+> opencode-autopilot@0.5.0 docs:check
+> node scripts/check-docs.mjs
+
+Documentation consistency check passed (643/643 tests, 35 suites).
+
+> opencode-autopilot@0.5.0 test
+> vitest run
+
+
+ RUN  v1.6.1 H:/OpenCode-AutoPilot
+
+ stderr | tests/availability.test.ts > AvailabilityMonitor > rejects invalid state transitions
+ Invalid state transition for test:test/model: QUOTA_EXHAUSTED -> RATE_LIMITED. Keeping current state: QUOTA_EXHAUSTED
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > registers event and model-tracking hooks
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-b5nJJP","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > tracks the model passed by chat.params
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-pHWMwV","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > creates a goal record when goal tracking is enabled
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-53I80q","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > does not create a goal record when goal tracking is disabled
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-GX2XuK","autoContinue":false,"trackGoals":false,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > records a user request and completes it when the session goes idle
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-6ghovC","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > shows a progress toast when a tracked turn completes
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-45tjIt","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > records assistant evidence on turn completion
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-NxCKAP","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > completes the turn even when the evidence fetch fails
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-MNfb1a","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > does not show a progress toast for an untracked session idle event
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-1Mufl0","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > warns about pending approvals in the TUI when a turn completes
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-K9UoKy","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-BVWnyb","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Resolve pending approval: Edit config
+
+ stderr | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > warns about pending approvals in the TUI when a turn completes
+ [AutoPilot:warn] 1 pending approval: Edit config
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > does not warn about approvals when none are pending
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-K7bHnb","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > does not record assistant-role chat messages as user requests
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-Cz7zAr","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > registers a read-only goal status tool
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-TEa0Vk","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > reports goal status through the tool without mutating state
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-D3JStb","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > reflects completed work after the turn goes idle
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-LIdpSc","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+ [AutoPilot:info] 1/1 tasks completed. Next: Review the goal state and define the next task.
+
+ stdout | tests/plugin-entry.test.ts > AutoPilotPlugin entry point > does not register the goal status tool when tracking is disabled
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-entry-8KBqjX","autoContinue":false,"trackGoals":false,"proactiveFreeWatch":true}
+
+ stdout | tests/approval-cli.test.ts > approval CLI script and agent boundary > does not expose any approval-deciding tool to the agent plugin
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-approvals-c84Pk8","autoContinue":false,"trackGoals":true,"proactiveFreeWatch":true}
+
+ stdout | tests/plugin-state.test.ts > plugin runtime state load failure > warns and continues with fresh state when runtime-state.json is corrupt
+ [AutoPilot:info] AutoPilot plugin loaded {"directory":"H:\\app_dev\\tmp\\autopilot-plugin-state-DVU9Xf","autoContinue":false,"trackGoals":false,"proactiveFreeWatch":true}
+
+ stderr | tests/plugin-state.test.ts > plugin runtime state load failure > warns and continues with fresh state when runtime-state.json is corrupt
+ [AutoPilot:warn] Runtime state load failed; starting with fresh state {"reason":"Corrupt runtime state (invalid JSON): Expected property name or '}' in JSON at position 1 (line 1 column 2)"}
+
+ stderr | tests/discovery.test.ts > ModelRegistry > handles adapter errors gracefully
+ Failed to discover models from mock: Error: Discovery failed
+     at MockAdapter.discoverModels (H:\OpenCode-AutoPilot\tests\discovery.test.ts:26:33)
+     at ModelRegistry.discoverAll (H:\OpenCode-AutoPilot\src\discovery\model-registry.ts:44:41)
+     at H:\OpenCode-AutoPilot\tests\discovery.test.ts:199:35
+
+ ✓ tests/availability.test.ts (48)
+ ✓ tests/orchestration.test.ts (40)
+ ✓ tests/model-switch.test.ts (18)
+ ✓ tests/fallback-integration.test.ts (20)
+ ✓ tests/fallback.test.ts (39)
+ ✓ tests/plugin.test.ts (36)
+ ✓ tests/provider-adapters.test.ts (12)
+ ✓ tests/orchestration-tracker.test.ts (26)
+ ✓ tests/eligibility.test.ts (18)
+ ✓ tests/plugin-entry.test.ts (17)
+ ✓ tests/approval-cli.test.ts (13) 372ms
+ ✓ tests/skills-usage-store.test.ts (29)
+ ✓ tests/skills-activation.test.ts (22)
+ ✓ tests/skills-usage.test.ts (30)
+ ✓ tests/ranking.test.ts (24)
+ ✓ tests/plugin-state.test.ts (6)
+ ✓ tests/replay-safety.test.ts (16)
+ ✓ tests/discovery.test.ts (18)
+ ✓ tests/skills-registry.test.ts (35)
+ ✓ tests/forker.test.ts (13)
+ ✓ tests/state.test.ts (23)
+ ✓ tests/skills-discovery.test.ts (14)
+ ✓ tests/classification.test.ts (23)
+ ✓ tests/free-lifecycle.test.ts (13)
+ ✓ tests/skills-scanner.test.ts (20)
+ ✓ tests/free-list.test.ts (7)
+ ✓ tests/skills-compatibility.test.ts (11)
+ ✓ tests/skills-matcher.test.ts (13)
+ ✓ tests/cli-catalog.test.ts (8)
+ ✓ tests/plugin-security.test.ts (4)
+ ✓ tests/observability-logger.test.ts (6)
+ ✓ tests/skills-catalog.test.ts (7)
+ ✓ tests/skills-semantic.test.ts (7)
+ ✓ tests/observability-metrics.test.ts (5)
+ ✓ tests/plugin-shim.test.ts (2)
+
+ Test Files  35 passed (35)
+      Tests  643 passed (643)
+   Start at 17:45:04
+   Duration  4.93s (transform 2.31s, setup 5ms, collect 5.98s, tests 4.11s, environment 12ms, prepare 10.82s)
+
+PS H:\OpenCode-AutoPilot>

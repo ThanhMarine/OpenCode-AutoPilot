@@ -3,7 +3,7 @@
 ## Overview
 
 Baseline hiện tại (2026-12-29): `HEAD 84a52dd`, tag `v0.2.0`, working tree sạch,
-`npm run verify` xanh với **642/642 tests across 35 suites**, `Build_checklist.md`
+`npm run verify` xanh với **643/643 tests across 35 suites**, `Build_checklist.md`
 không còn checkbox mở. Các phase 0, 1, 1.2, 2 và 3-core đã hoàn tất; phần còn
 lại để "hoàn thành nhiệm vụ AutoPilot" là đóng các khoảng trống vận hành, bằng
 chứng live còn thiếu, trải nghiệm approval và độ nhất quán tài liệu - **không**

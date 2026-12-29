@@ -318,6 +318,44 @@ describe('PluginFallbackOrchestrator — safety guards', () => {
   });
 });
 
+describe('PluginFallbackOrchestrator — mid-flight provider failure during running tool call', () => {
+  function providerUnavailableEvent(sessionID = 'ses_src') {
+    return {
+      type: 'session.error',
+      properties: {
+        sessionID,
+        error: {
+          name: 'APIError',
+          data: { statusCode: 503, message: 'Provider unavailable mid-flight', isRetryable: false }
+        }
+      }
+    };
+  }
+
+  it('falls back to a free model and persists a checkpoint when a provider error occurs during a running tool call', async () => {
+    const harness = makeHarness({
+      messages: messagesWithTool('bash'),
+      config: { autoContinue: true }
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(providerUnavailableEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.newSessionId).toBe('ses_forked');
+    expect(outcome.newModelId).toBe('opencode/alt-free');
+    expect(outcome.continued).toBe(false);
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+    expect(harness.prompt).not.toHaveBeenCalled();
+
+    const saved = harness.store.load();
+    expect(saved.ok).toBe(true);
+    expect(saved.data?.checkpoints).toHaveLength(1);
+    expect(saved.data?.checkpoints[0]?.taskGoal).toBe('clean build');
+    expect(saved.data?.checkpoints[0]?.metadata?.['forkMode']).toBe('sdk');
+    expect(saved.data?.checkpoints[0]?.metadata?.['forkedSessionId']).toBe('ses_forked');
+  });
+});
+
 describe('PluginFallbackOrchestrator — opt-in auto-continue', () => {
   it('continues in the forked session when enabled and no tools ran', async () => {
     const harness = makeHarness({ config: { autoContinue: true } });

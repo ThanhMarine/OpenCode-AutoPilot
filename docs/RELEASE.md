@@ -6,7 +6,7 @@
 ## 1. Pre-release gate (must all pass)
 
 - [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-29.
-- [x] Test count recorded: **642/642 across 35 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] Test count recorded: **643/643 across 35 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
 - [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
 - [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
 - [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
