@@ -2,6 +2,13 @@
 
 All notable changes to OpenCode AutoPilot are documented here.
 
+## 2026-12-29 - v0.3.1 rotation hardening
+
+- **Durable rotation intent:** `RuntimeStateStore` persists `rotationPending` (`fromModel`, `toModel`, `reason`, `detectedAt`) when the active free model lease expires or the model becomes paid/unverifiable/removed; orchestrator clears it when the model is eligible again or after a successful fallback. Survives restart so the operator can rotate before the next failure. (`src/state/types.ts`, `src/state/runtime-state.ts`, `src/plugin/orchestrator.ts`, `tests/state.test.ts`)
+- **`list-free --expiring [H]`:** Lists verified free models whose verification expires within H hours (default 6h) to help operators rotate proactively. (`scripts/list-free-models.mjs`)
+- **Docs:** `docs/FALLBACK_POLICY.md` §4.2 proactive free-model rotation + verification-status row; honest gaps kept (quota UNKNOWN, mid-flight PARTIAL).
+- **Tests:** 619/619 across 35 suites; `npm run verify` clean.
+
 ## 2026-12-29 - v0.3.0 free-model lifecycle
 
 - **Free verification lease/TTL:** `FreePolicy` enforces a 24h verification lease on every `ELIGIBLE` verdict (`verificationTtlMs`, injectable `now`). Expired/invalid `verifiedAt` or pricing mismatch fails closed to `INELIGIBLE_UNKNOWN`; never paid. (`src/eligibility/free-policy.ts`, `tests/free-lifecycle.test.ts`, `tests/eligibility.test.ts`)

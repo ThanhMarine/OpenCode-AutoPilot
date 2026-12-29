@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { AvailabilityStatus } from '../availability/states.js';
-import type { PersistedRuntimeState, StateLoadResult } from './types.js';
+import type { PersistedRuntimeState, RotationPending, StateLoadResult } from './types.js';
 import { STATE_FORMAT_VERSION } from './types.js';
 
 export interface RuntimeStateConfig {
@@ -60,7 +60,8 @@ export class RuntimeStateStore {
       taskGoal: null,
       fallbackAttempts: 0,
       statuses: [],
-      autoContinuedSessions: []
+      autoContinuedSessions: [],
+      rotationPending: null
     };
   }
 
@@ -100,11 +101,24 @@ export class RuntimeStateStore {
     }
   }
 
+  setRotationPending(pending: RotationPending | null): void {
+    this.state.rotationPending = pending;
+  }
+
+  hasRotationPending(): boolean {
+    return this.state.rotationPending !== null;
+  }
+
+  getRotationPending(): RotationPending | null {
+    return this.state.rotationPending;
+  }
+
   getState(): Readonly<PersistedRuntimeState> {
     return {
       ...this.state,
       statuses: [...this.state.statuses],
-      autoContinuedSessions: [...this.state.autoContinuedSessions]
+      autoContinuedSessions: [...this.state.autoContinuedSessions],
+      rotationPending: this.state.rotationPending
     };
   }
 
@@ -152,6 +166,7 @@ export class RuntimeStateStore {
     const taskGoal = file['taskGoal'];
     const fallbackAttempts = file['fallbackAttempts'];
     const rawAutoContinued = file['autoContinuedSessions'];
+    const rawRotationPending = file['rotationPending'];
 
     if (
       (activeModelId !== null && typeof activeModelId !== 'string') ||
@@ -170,6 +185,29 @@ export class RuntimeStateStore {
       return { ok: false, data: null, reason: 'Corrupt runtime state (invalid autoContinuedSessions)' };
     }
 
+    let rotationPending: RotationPending | null = null;
+    if (rawRotationPending !== undefined && rawRotationPending !== null) {
+      const rp = rawRotationPending as Record<string, unknown>;
+      const fromModel = rp['fromModel'];
+      const toModel = rp['toModel'];
+      const reason = rp['reason'];
+      const detectedAt = rp['detectedAt'];
+      if (
+        typeof fromModel !== 'string' ||
+        typeof reason !== 'string' ||
+        typeof detectedAt !== 'string' ||
+        (toModel !== null && typeof toModel !== 'string')
+      ) {
+        return { ok: false, data: null, reason: 'Corrupt runtime state (invalid rotationPending)' };
+      }
+      rotationPending = {
+        fromModel,
+        toModel,
+        reason,
+        detectedAt
+      };
+    }
+
     this.state = {
       formatVersion: STATE_FORMAT_VERSION,
       savedAt: String(file['savedAt'] ?? ''),
@@ -178,7 +216,8 @@ export class RuntimeStateStore {
       taskGoal,
       fallbackAttempts,
       statuses: statuses,
-      autoContinuedSessions: rawAutoContinued ? [...rawAutoContinued] : []
+      autoContinuedSessions: rawAutoContinued ? [...rawAutoContinued] : [],
+      rotationPending
     };
 
     return { ok: true, data: this.getState() };

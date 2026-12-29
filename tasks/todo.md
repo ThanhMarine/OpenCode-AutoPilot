@@ -70,3 +70,35 @@
 - [x] Approval CLI local (`npm run approvals`): **CÓ** — đã implement, không expose plugin tool (chỉ `autopilot_goal_status` read-only).
 - [x] Quota payload: **Chấp nhận UNKNOWN** sau 3 attempt — đã ghi accepted limitation trong RELEASE/FALLBACK_POLICY/audit.
 - [x] Version: **0.3.0** (có feature mới: CLI, TTL/watch, async catalog). Push: **BLOCKED** (repo chưa có git remote; không tự tạo remote).
+
+## Phase 4: Free-Model Rotation Hardening (mới mở)
+
+- [x] **Task 4.1:** Lưu intent quay đổi (`rotationPending`) bền vững khi active model hết hạn/đổi trạng thái
+  - `PersistedRuntimeState` thêm trường `rotationPending` (`fromModel`, `toModel`, `reason`, `detectedAt`).
+  - `RuntimeStateStore`: `setRotationPending`/`clearRotationPending`/`hasRotationPending`/`getRotationPending`; validation + load/restore; `emptyState`/`getState` đồng bộ.
+  - Orchestrator `checkFreeModelStatus`: set `rotationPending` khi model không còn ELIGIBLE, clear khi ELIGIBLE lại hoặc khi fallback thành công sang model mới.
+  - Verify: `npm run typecheck && npm run lint` xanh; `tests/state.test.ts` (23) + `tests/free-list.test.ts` (7) xanh.
+  - Files: `src/state/types.ts`, `src/state/runtime-state.ts`, `src/plugin/orchestrator.ts`.
+
+- [x] **Task 4.2:** Lệnh `list-free --expiring [H]` liệt kê model free gần hết hạn TTL
+  - Thêm option `--expiring [H]` (mặc định 6h) vào `scripts/list-free-models.mjs`; lọc entries `eligible` và `0 < remainingMs <= H*3600*1000`; in JSON hoặc bảng kèm thông báo số lượng cần rotation.
+  - Verify: `npm run list-free -- --help` exit 0; `npm run lint` xanh (script mjs không qua eslint src).
+  - Files: `scripts/list-free-models.mjs`.
+
+- [x] **Task 4.3:** Ghi khoảng cách trung thực (rotation + quota + mid-flight)
+  - `docs/FALLBACK_POLICY.md`: section 4.2 Proactive free-model rotation; bảng Verification status bổ sung dòng rotation TTL.
+  - `docs/RELEASE.md`: đã ghi quota UNKNOWN accepted, mid-flight PARTIAL, autoContinue verified.
+  - Verify: `npm run docs:check` xanh.
+  - Files: `docs/FALLBACK_POLICY.md`, `docs/RELEASE.md`.
+
+- [x] **Task 4.4:** Chốt Phase 4: full gate xanh, commit + tag local
+  - `npm run verify` → 619/619 tests, 35 suites, typecheck/lint/build/docs:check clean.
+  - Commit + tag local (push BLOCKED: chưa có git remote).
+  - Files: tất cả file đã thay đổi.
+
+### Checkpoint Phase 4
+- [x] `rotationPending` lưu intent quay đổi bền vững qua restart.
+- [x] `list-free --expiring` hỗ trợ vận hành viên chủ động rotate trước khi hết hạn.
+- [x] Khoảng cách trung thực: quota UNKNOWN, mid-flight PARTIAL, headless limitation.
+- [x] Không claim sai UNKNOWN/PARTIAL thành VERIFIED.
+

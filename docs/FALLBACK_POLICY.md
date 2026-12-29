@@ -64,6 +64,30 @@ secrets never enter approvals or logs).
   approvals never unblock replay. With `trackGoals: false`, no approval can be
   recorded, so blocked plans never resume.
 
+## 4.2 Proactive free-model rotation (v0.3.0+)
+
+A free-model verification is a time-bound lease, not a permanent fact. When the
+plugin's proactive free watch (`checkFreeModelStatus`, enabled by default via
+`proactiveFreeWatch` / `AUTOPILOT_FREE_WATCH`) detects that the active session
+model is no longer `ELIGIBLE` (verification expired, became paid, became
+unverifiable, or removed from the catalog), AutoPilot:
+
+1. Logs a warning and names the next verified free replacement in ranked order.
+2. Persists a durable `rotationPending` intent in `RuntimeStateStore`
+   (`fromModel`, `toModel`, `reason`, `detectedAt`) so the intent survives a
+   restart and the operator can see which model should be rotated off.
+3. Does **not** automatically switch the host model — OpenCode 1.19.5 has no
+   reliable switch API (`session.switchModel` is broken server-side; verified
+   fork remains the fallback). The normal error-triggered fallback selects the
+   ranked replacement when the next recoverable provider error occurs.
+4. Clears `rotationPending` when the active model is `ELIGIBLE` again or when a
+   successful fallback moves to a new model.
+
+Operators can proactively identify models nearing expiry with
+`npm run list-free --expiring [hours]` (default 6h) and rotate manually before
+a failure forces an unplanned switch. No paid or unknown-pricing model is ever
+selected automatically.
+
 ## 5. Verification status
 
 | Claim | Status |
@@ -82,4 +106,5 @@ secrets never enter approvals or logs).
 | v2 `switchModel` fallback strategy | **BROKEN on OpenCode 1.19.5** — live probe 2026-12-28 and server-log diagnosis 2026-12-29: `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, v2 `wait` returns 503; adapter stays disabled, default remains verified fork (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`) |
 | Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |
 | Replay confirmation before destructive/external/unknown actions | **VERIFIED** — fail-closed classification, order-sensitive fingerprint, fingerprint-bound approval; orchestrator refuses and records one pending request (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`) |
+| Proactive free-model rotation & TTL lease | **VERIFIED** — `FreePolicy` 24h verification lease fails closed on expiry/invalid/pricing mismatch; `FreeModelWatch` reports `newly-free`/`expired`/`became-paid`/`became-unverified`/`removed`; `assessFreeModel`/`selectVerifiedReplacement` pick the ranked replacement; durable `rotationPending` intent persisted in `RuntimeStateStore` (`tests/free-lifecycle.test.ts`, `tests/plugin.test.ts`) |
 | Interrupted tool execution (live) | **VERIFIED for user abort** — running `bash` tool aborted via `session.abort()`; final output contains `User aborted the command`, assistant `MessageAbortedError`, plugin ignored the non-recoverable error and wrote no checkpoint (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`); provider failure during a running tool call remains **PARTIAL/UNKNOWN** |

@@ -18,6 +18,8 @@ Options:
   --json           Print the full JSON report
   --all            Include ineligible/expired models with their status
   --ttl-hours N    Verification validity window in hours (default: 24)
+  --expiring [H]   Show only eligible models whose verification expires within H
+                   hours (default: 6). Helps operators rotate before expiry.
   --help, -h       Show this help and exit without network access
 `;
 
@@ -35,6 +37,8 @@ if (args.includes('--help') || args.includes('-h')) {
 let json = false;
 let includeIneligible = false;
 let ttlHours = 24;
+let expiring = false;
+let expiringHours = 6;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i];
   if (arg === '--json') {
@@ -48,6 +52,17 @@ for (let i = 0; i < args.length; i++) {
       fail('Invalid --ttl-hours value: expected a positive number.', 2);
     }
     ttlHours = parsed;
+  } else if (arg === '--expiring') {
+    expiring = true;
+    const next = args[i + 1];
+    if (next !== undefined && !next.startsWith('--')) {
+      const parsed = Number(next);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        fail('Invalid --expiring value: expected a positive number of hours.', 2);
+      }
+      expiringHours = parsed;
+      i++;
+    }
   } else {
     fail(`Unknown option: ${arg}\n\n${USAGE}`, 2);
   }
@@ -72,10 +87,36 @@ try {
     includeIneligible,
     ttlMs: ttlHours * 60 * 60 * 1000
   });
+
+  let filtered = report.entries;
+  if (expiring) {
+    const expiringMs = expiringHours * 60 * 60 * 1000;
+    filtered = report.entries.filter(
+      entry =>
+        entry.eligible &&
+        entry.remainingMs !== null &&
+        entry.remainingMs > 0 &&
+        entry.remainingMs <= expiringMs
+    );
+  }
+
+  const outputReport = {
+    ...report,
+    entries: filtered,
+    eligibleCount: filtered.filter(entry => entry.eligible).length,
+    expiring: expiring ? { withinHours: expiringHours, count: filtered.length } : undefined
+  };
+
   if (json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify(outputReport, null, 2));
   } else {
-    console.log(formatFreeListReport(report));
+    if (expiring) {
+      console.log(
+        `Expiring within ${expiringHours}h: ${filtered.length} verified free model(s) need rotation before their verification lease ends.`
+      );
+      console.log('');
+    }
+    console.log(formatFreeListReport(outputReport));
   }
 } catch (error) {
   const message = error instanceof Error ? error.message : String(error);

@@ -304,6 +304,10 @@ export class PluginFallbackOrchestrator {
           'AutoPilot fallback'
         );
         this.recordFallback(sessionID, result.newSessionId, result.newModel.id, classified.state);
+        // A successful fallback moves to a new model; any rotation intent for
+        // the previous model is no longer relevant.
+        this.deps.runtimeState?.setRotationPending(null);
+        this.deps.runtimeState?.save();
         return {
           action: 'FALLBACK',
           reason: result.reason,
@@ -747,7 +751,14 @@ export class PluginFallbackOrchestrator {
         ttlMs: this.config.freeVerificationTtlMs,
         now: this.now
       });
-      if (assessment.state === 'ELIGIBLE') return assessment;
+      if (assessment.state === 'ELIGIBLE') {
+        // Active model is still a verified free model; clear any pending rotation intent.
+        if (this.deps.runtimeState?.hasRotationPending()) {
+          this.deps.runtimeState.setRotationPending(null);
+          this.deps.runtimeState.save();
+        }
+        return assessment;
+      }
 
       const looksFree = ref.modelID.endsWith(':free') || ref.modelID.endsWith('-free');
       if (!looksFree && !this.freeWatch.wasEverEligible(modelId)) {
@@ -755,6 +766,16 @@ export class PluginFallbackOrchestrator {
         // the free-model watch; fallback still refuses paid candidates.
         return assessment;
       }
+
+      // Persist a durable rotation intent so the operator (and a restart-safe
+      // resume) knows this model should be moved off before the next failure.
+      this.deps.runtimeState?.setRotationPending({
+        fromModel: modelId,
+        toModel: assessment.replacement?.id ?? null,
+        reason: assessment.reason,
+        detectedAt: new Date(this.now()).toISOString()
+      });
+      this.deps.runtimeState?.save();
 
       const dedupeKey = `${sessionID}:${modelId}:${assessment.state}:${assessment.replacement?.id ?? 'none'}`;
       const lastNotifiedAt = this.freeWatchNotifiedAt.get(dedupeKey);

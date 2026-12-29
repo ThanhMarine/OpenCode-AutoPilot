@@ -9,6 +9,16 @@ export interface PersistedCheckpointFile {
   checkpoints: RecoveryCheckpoint[];
 }
 
+export interface RotationPending {
+  /** Model that is no longer a verified free model. */
+  fromModel: string;
+  /** Verified free replacement in ranked order, or null if none available. */
+  toModel: string | null;
+  reason: string;
+  /** ISO timestamp when the rotation was detected. */
+  detectedAt: string;
+}
+
 export interface PersistedRuntimeState {
   formatVersion: number;
   savedAt: string;
@@ -19,6 +29,8 @@ export interface PersistedRuntimeState {
   statuses: AvailabilityStatus[];
   /** Forked session ids that already received an automatic resume prompt. */
   autoContinuedSessions: string[];
+  /** Durable intent to rotate to a verified free replacement before the next failure. */
+  rotationPending: RotationPending | null;
 }
 
 export interface StateLoadResult<T> {
