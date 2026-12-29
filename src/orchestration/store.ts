@@ -118,7 +118,8 @@ function isApprovalRequest(value: unknown): value is ApprovalRequest {
     typeof value['requestedAt'] === 'string' &&
     isOptionalString(value['decidedAt']) &&
     isOptionalString(value['decidedBy']) &&
-    isOptionalString(value['decisionReason'])
+    isOptionalString(value['decisionReason']) &&
+    isOptionalString(value['targetFingerprint'])
   );
 }
 

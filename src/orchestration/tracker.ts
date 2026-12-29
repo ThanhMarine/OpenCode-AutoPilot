@@ -1,12 +1,20 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { GoalStore } from './store.js';
-import { createGoal, completeGoal, buildProgressReport } from './goal.js';
+import {
+  createGoal,
+  completeGoal,
+  buildProgressReport,
+  requestApproval as requestGoalApproval,
+  decideApproval as decideGoalApproval
+} from './goal.js';
 import type {
   GoalRecord,
   ExecutionEvidence,
   AcceptanceCriterion,
-  TaskRecord
+  TaskRecord,
+  ApprovalRequest,
+  CreateApprovalInput
 } from './types.js';
 
 /**
@@ -64,6 +72,15 @@ export interface GoalTracker {
   progressMessage: () => string | null;
   /** Compact warning line for pending approvals; null when none are pending. */
   pendingApprovalsMessage: () => string | null;
+  /** Add a pending high-impact approval request to the current goal. */
+  requestApproval: (input: CreateApprovalInput) => ApprovalRequest;
+  /** Decide a pending approval and persist the decision. */
+  decideApproval: (
+    approvalId: string,
+    decision: 'approved' | 'rejected',
+    decidedBy: string,
+    reason?: string
+  ) => ApprovalRequest;
   completeGoal: (at?: string) => void;
 }
 
@@ -287,6 +304,28 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     store.save(currentGoal);
   }
 
+  function requestApproval(input: CreateApprovalInput): ApprovalRequest {
+    const next = requestGoalApproval(currentGoal, input);
+    const approval = next.approvals[next.approvals.length - 1];
+    if (!approval) throw new Error('Failed to create approval request');
+    currentGoal = next;
+    store.save(currentGoal);
+    return approval;
+  }
+
+  function decideApproval(
+    approvalId: string,
+    decision: 'approved' | 'rejected',
+    decidedBy: string,
+    reason?: string
+  ): ApprovalRequest {
+    currentGoal = decideGoalApproval(currentGoal, approvalId, decision, decidedBy, reason);
+    store.save(currentGoal);
+    const approval = currentGoal.approvals.find(item => item.id === approvalId);
+    if (!approval) throw new Error(`Unknown approval: ${approvalId}`);
+    return approval;
+  }
+
   function completeGoalFn(at: string = new Date().toISOString()): void {
     if (!currentGoal) return;
     const result = completeGoal(currentGoal, at);
@@ -308,6 +347,8 @@ export function createGoalTracker(config: GoalTrackerConfig = {}): GoalTracker {
     recordFailure,
     progressMessage,
     pendingApprovalsMessage,
+    requestApproval,
+    decideApproval,
     completeGoal: completeGoalFn
   };
 }

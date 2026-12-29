@@ -98,6 +98,12 @@ export interface ApprovalRequest {
   decidedAt?: string;
   decidedBy?: string;
   decisionReason?: string;
+  /**
+   * Optional deterministic fingerprint binding the approval to one exact
+   * operation (for example a replay plan). Optional so existing goal files
+   * remain valid.
+   */
+  targetFingerprint?: string;
 }
 
 export interface GoalRecord {
@@ -144,6 +150,7 @@ export interface CreateApprovalInput {
   id?: string;
   kind: HighImpactKind;
   summary: string;
+  targetFingerprint?: string;
 }
 
 export interface ScopeChange {

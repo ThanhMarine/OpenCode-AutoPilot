@@ -18,6 +18,11 @@ import type { ExecutionEvidence } from '../orchestration/types.js';
 import { FallbackEngine } from '../fallback/engine.js';
 import { AvailabilityVerifier } from '../availability/verifier.js';
 import { classifyErrorSignals } from '../availability/classification.js';
+import {
+  buildReplayApprovalInput,
+  evaluateReplayPlan
+} from '../fallback/replay-safety.js';
+import type { ReplayDecision, ReplayPlan } from '../fallback/replay-safety.js';
 
 export interface FallbackContext {
   sourceSessionId: string;
@@ -250,7 +255,13 @@ export class PluginFallbackOrchestrator {
           failure: classified.state
         });
 
-        const continued = await this.maybeContinue(result.newSessionId, result.newModel, known, messages);
+        const continued = await this.maybeContinue(
+          sessionID,
+          result.newSessionId,
+          result.newModel,
+          known,
+          messages
+        );
         const suffix = continued ? ' The request was continued automatically.' : ' Continue in the forked session.';
         await this.deps.notify(
           `Switched to ${result.newModel.id} (${result.forkMode}). Forked session: ${result.newSessionId}.${suffix}`,
@@ -541,7 +552,69 @@ export class PluginFallbackOrchestrator {
     return false;
   }
 
+  /**
+   * Build the replay plan for the failed turn from its tool parts. Only the
+   * tool identifiers are collected; tool inputs are deliberately ignored so
+   * commands, paths or secrets never leak into approval summaries/logs.
+   */
+  private buildReplayPlan(sessionId: string, messages: PluginSessionMessage[]): ReplayPlan {
+    const actions: ReplayPlan['actions'] = [];
+    for (const message of this.currentTurnMessages(messages)) {
+      if (message.info.role !== 'assistant') continue;
+      for (const part of message.parts) {
+        if (part.type !== 'tool') continue;
+        actions.push({ tool: typeof part.tool === 'string' ? part.tool : 'unknown-tool' });
+      }
+    }
+    return { sessionId, actions };
+  }
+
+  private async requestReplayConfirmation(
+    plan: ReplayPlan,
+    decision: ReplayDecision
+  ): Promise<void> {
+    const input = buildReplayApprovalInput(plan, decision);
+    if (!input) return;
+
+    const existing = this.goalTracker?.currentGoal.approvals.find(
+      approval =>
+        approval.status === 'pending' &&
+        approval.kind === input.kind &&
+        approval.targetFingerprint === input.targetFingerprint
+    );
+    if (existing) {
+      await this.deps.log('warn', 'Auto-continue refused: replay confirmation is pending', {
+        sessionID: plan.sessionId,
+        approvalId: existing.id,
+        fingerprint: decision.fingerprint,
+        requiredKind: decision.requiredKind
+      });
+      return;
+    }
+
+    let approvalId: string | undefined;
+    if (this.goalTracker) {
+      approvalId = this.goalTracker.requestApproval(input).id;
+    }
+    await this.deps.log('warn', 'Auto-continue refused: replay requires explicit confirmation', {
+      sessionID: plan.sessionId,
+      fingerprint: decision.fingerprint,
+      requiredKind: decision.requiredKind,
+      blockedActions: decision.blockedActions.length,
+      ...(approvalId ? { approvalId } : {})
+    });
+    const instruction = approvalId
+      ? `Approve the ${decision.requiredKind} request before continuing.`
+      : 'Goal tracking is disabled, so no approval request could be recorded.';
+    await this.deps.notify(
+      `Confirmation required before replaying ${decision.blockedActions.length} destructive or externally visible action(s). ${instruction}`,
+      'warning',
+      'AutoPilot approval'
+    );
+  }
+
   private async maybeContinue(
+    sourceSessionId: string,
     forkedSessionId: string,
     newModel: NormalizedModel,
     known: KnownModel,
@@ -552,8 +625,27 @@ export class PluginFallbackOrchestrator {
       await this.deps.log('warn', 'Auto-continue refused: resume was already sent for this session');
       return false;
     }
-    if (this.hasToolParts(messages)) {
-      await this.deps.log('warn', 'Auto-continue refused: the failed turn already contains tool parts');
+
+    const plan = this.buildReplayPlan(sourceSessionId, messages);
+    const approvals = this.goalTracker?.currentGoal.approvals ?? [];
+    const decision = evaluateReplayPlan(plan, approvals);
+    if (!decision.allowed) {
+      if (decision.requiresConfirmation) {
+        await this.requestReplayConfirmation(plan, decision);
+      } else {
+        await this.deps.log('warn', `Auto-continue refused: ${decision.reason}`, {
+          sessionID: sourceSessionId
+        });
+      }
+      return false;
+    }
+    // The existing conservative guard still refuses any tool-using turn unless
+    // an approval bound to this exact replay plan was explicitly granted.
+    if (this.hasToolParts(messages) && !decision.approvedApprovalId) {
+      await this.deps.log('warn', 'Auto-continue refused: the failed turn already contains tool parts', {
+        sessionID: sourceSessionId,
+        fingerprint: decision.fingerprint
+      });
       return false;
     }
 

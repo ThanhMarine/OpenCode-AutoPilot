@@ -1,12 +1,12 @@
 # Release Checklist - OpenCode AutoPilot
 
-> **Status:** Working baseline (Phases 0-3 core complete; Phase 1 hardening completed 2026-12-28).
+> **Status:** Working baseline (Phases 0-3 core complete; Phase 1 hardening completed 2026-12-28; release notes v0.2.0 written 2026-12-29).
 > **Rule:** Do not mark an item complete without a reproducible check or evidence reference.
 
 ## 1. Pre-release gate (must all pass)
 
 - [x] `npm run verify` exits 0 (typecheck, lint, build, docs:check, test) - verified 2026-12-29.
-- [x] Test count recorded: **550/550 across 31 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
+- [x] Test count recorded: **571/571 across 32 suites** (update if changed; `npm run docs:check` enforces agreement across status docs and the test tree).
 - [x] No paid-model selection paths; FREE-only invariant holds (`tests/eligibility.test.ts`, `tests/provider-adapters.test.ts`).
 - [x] Metadata failures fail closed to `INELIGIBLE_UNKNOWN`; suffix alone is not trusted (`tests/provider-adapters.test.ts`, `tests/plugin-state.test.ts`).
 - [x] No credentials printed in logs/reports (`src/observability/logger.ts` redaction, `tests/plugin-security.test.ts`).
@@ -23,7 +23,7 @@
 ### Optional / evidence-gated
 
 - [x] Live v2 `session.switchModel` probe (`AUTHORIZED_TEST=true npm run probe:switch-model` after build) ran 2026-12-28; 2026-12-29 server-log diagnosis showed the v2 API is broken server-side on OpenCode 1.19.5 (`switchModel` SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `prompt` `no such table: session_input`; v2 `wait` 503). Adapter stays disabled; verified `session.fork` remains default fallback. Evidence: `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`.
-- [ ] Real quota-exhaustion / mid-flight interruption capture: quota **UNKNOWN** (2026-12-29 third attempt returned normal `DONE`, no quota error; `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`); mid-flight **PARTIAL** (2026-12-28 real streamed turn interrupted; `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`).
+- [ ] Real quota-exhaustion / mid-flight interruption capture: quota **UNKNOWN** (2026-12-29 third attempt returned normal `DONE`, no quota error; `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`); mid-flight **PARTIAL** — 2026-12-28 real streamed turn interrupted (`docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`) and 2026-12-29 running `bash` tool interrupted with user abort (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`), but provider failure during a running tool call remains unproven.
 - [x] Real provider `session.error` capture and live plugin fallback verified 2026-12-29: OpenRouter free model returned real `APIError` 401; in `opencode serve` mode plugin classified `AUTH_ERROR`, persisted checkpoint/runtime state, forked via SDK to metadata-verified free model `openrouter/z-ai/glm-5.3:free`, cleaned up (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).
 
 ## 3. Documentation
@@ -31,7 +31,8 @@
 - [x] `README.md` status line current (updated 2026-12-29).
 - [x] `Build_checklist.md` gate evidence current (updated 2026-12-29).
 - [x] `docs/SKILL_MANAGER.md` status current (core complete 2026-11-06).
-- [x] `CHANGELOG.md` entry for this release (2026-12-28/29 entries current).
+- [x] `CHANGELOG.md` entry for this release (2026-12-28/29 entries current; 2026-12-29 replay-gate entry added).
+- [x] Release notes identify breaking changes and migration requirements: `docs/RELEASE_NOTES_v0.2.0.md` (v0.2.0) and `docs/RELEASE_NOTES_v0.1.0.md` (historical v0.1.0 snapshot).
 - [x] Audit docs under `docs/audits/` referenced (including 2026-12-28/29 live probes).
 
 ## 4. Live verification (authorized only)

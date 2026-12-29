@@ -1,6 +1,6 @@
 # Fallback Policy — OpenCode AutoPilot
 
-> Implements `Build_checklist.md` §4.1–§4.3. Last updated: 2026-12-28 (Phase 1 hardening).
+> Implements `Build_checklist.md` §4.1–§4.3. Last updated: 2026-12-29 (live evidence + replay confirmation gate).
 
 ## 1. Availability states (`src/availability/states.ts`)
 
@@ -10,7 +10,7 @@
 - Transient: `RATE_LIMITED`, `PROVIDER_UNAVAILABLE`, `MODEL_UNAVAILABLE`, `REQUEST_REJECTED`, `UNKNOWN`.
 - Permanent: `QUOTA_EXHAUSTED`, `AUTH_ERROR`.
 - **Retry handling:** `session.status` retries preserve the provider's actual message and do not invent an HTTP status or quota classification; the shared classifier decides the state. (**VERIFIED** — `tests/plugin-security.test.ts`)
-- **Honest limitation:** some provider-specific error structures remain **UNKNOWN**; quota-exhaustion live payloads are not captured. Mapping from `opencode run` exit/stderr is **INFERRED** until authorized live tests produce evidence.
+- **Honest limitation:** some provider-specific error structures remain **UNKNOWN**; quota-exhaustion live payloads are not captured. Live `session.error` handling is **VERIFIED** for a real `APIError` 401 (2026-12-29) and `UnknownError` (2026-11-06) in `opencode serve`; quota-exhausted and rate-limited `session.error` variants remain **UNKNOWN**. Mapping from `opencode run` exit/stderr is **INFERRED** for uncaptured variants (the headless `opencode run` process exits before async recovery completes, so live fallback verification uses `opencode serve`).
 
 ## 2. Bounded state machine (`src/fallback/policy.ts`)
 
@@ -40,6 +40,30 @@ A candidate is eligible for fallback only if **all** hold:
 
 When no candidate remains or the attempt cap is reached, the engine returns `PAUSE` with a `RecoveryCheckpoint` that is persisted by `CheckpointStore`. The task state is preserved for the user; **no silent paid fallback exists anywhere in the code path.**
 
+## 4.1 Replay confirmation gate
+
+AutoPilot does not replay failed tool actions by default. When the plugin's
+opt-in auto-continue (`AUTOPILOT_AUTO_CONTINUE=true`) evaluates a failed turn
+that contains tool parts, `src/fallback/replay-safety.ts` classifies every tool
+action as `read-only`, `reversible`, `destructive`, `external-side-effect` or
+`unknown` and computes an order-sensitive fingerprint of the plan (session id
+and tool identifiers only; tool inputs are not included so commands, paths and
+secrets never enter approvals or logs).
+
+- Read-only / reversible reasons are safe by classification, but the existing
+  conservative tool-parts guard still refuses to resume them without an
+  approval.
+- Destructive, externally visible and `unknown` (fail-closed, e.g. `bash`)
+  actions block continuation. The orchestrator records one pending
+  `destructive-operation` (or `external-side-effect` when only external actions
+  are present; mixed plans use the stricter destructive kind) request bound to
+  the plan fingerprint and shows a warning toast. Repeated failures for the same
+  plan reuse the pending request.
+- Continuation is allowed only when an `approved` request of the matching kind
+  carries the exact plan fingerprint. Rejected, pending or differently bound
+  approvals never unblock replay. With `trackGoals: false`, no approval can be
+  recorded, so blocked plans never resume.
+
 ## 5. Verification status
 
 | Claim | Status |
@@ -57,3 +81,5 @@ When no candidate remains or the attempt cap is reached, the engine returns `PAU
 | Async availability verifier | **VERIFIED** — non-blocking probe runner, timed delay and auth gate; no `execSync`/busy-wait (`tests/availability.test.ts`) |
 | v2 `switchModel` fallback strategy | **BROKEN on OpenCode 1.19.5** — live probe 2026-12-28 and server-log diagnosis 2026-12-29: `switchModel` fails with SQLite `FOREIGN KEY constraint failed` on `session_message`, v2 `prompt` fails with `no such table: session_input`, v2 `wait` returns 503; adapter stays disabled, default remains verified fork (`docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`) |
 | Runtime-state persistence across restart | **VERIFIED** — active session/model, attempts, statuses and auto-continued markers (`tests/plugin-state.test.ts`) |
+| Replay confirmation before destructive/external/unknown actions | **VERIFIED** — fail-closed classification, order-sensitive fingerprint, fingerprint-bound approval; orchestrator refuses and records one pending request (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`) |
+| Interrupted tool execution (live) | **VERIFIED for user abort** — running `bash` tool aborted via `session.abort()`; final output contains `User aborted the command`, assistant `MessageAbortedError`, plugin ignored the non-recoverable error and wrote no checkpoint (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`); provider failure during a running tool call remains **PARTIAL/UNKNOWN** |

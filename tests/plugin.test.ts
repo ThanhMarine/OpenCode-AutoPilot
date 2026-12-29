@@ -62,6 +62,24 @@ function messagesWith(options: {
   ];
 }
 
+function messagesWithTool(tool: string): PluginSessionMessage[] {
+  const model = { providerID: 'openrouter', modelID: 'alpha:free' };
+  return [
+    { info: { role: 'user' }, parts: [{ type: 'text', text: 'clean build' }] },
+    {
+      info: { role: 'assistant', model, providerID: model.providerID, modelID: model.modelID },
+      parts: [
+        { type: 'text', text: 'working' },
+        {
+          type: 'tool',
+          tool,
+          state: { status: 'completed', input: { path: 'build' } }
+        }
+      ]
+    }
+  ];
+}
+
 function rateLimitedEvent(sessionID = 'ses_src') {
   return {
     type: 'session.error',
@@ -270,6 +288,108 @@ describe('PluginFallbackOrchestrator — opt-in auto-continue', () => {
     expect(outcome.action).toBe('FALLBACK');
     expect(outcome.continued).toBe(false);
     expect(harness.prompt).not.toHaveBeenCalled();
+  });
+
+  it('refuses auto-continue for destructive tools and records a pending confirmation', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_replay' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: messagesWithTool('delete_file'),
+      config: { autoContinue: true }
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.continued).toBe(false);
+    expect(harness.prompt).not.toHaveBeenCalled();
+    const pending = goalTracker.currentGoal.approvals.filter(item => item.status === 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.kind).toBe('destructive-operation');
+    expect(pending[0]?.targetFingerprint).toMatch(/^[a-f0-9]{32}$/);
+    expect(harness.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('Confirmation required before replaying 1'),
+      'warning',
+      'AutoPilot approval'
+    );
+  });
+
+  it('does not duplicate the pending confirmation on repeated failures', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_replay' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: messagesWithTool('send_email'),
+      config: { autoContinue: true, dedupeWindowMs: 0 }
+    });
+
+    await harness.orchestrator.handleSessionError(rateLimitedEvent());
+    await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    const pending = goalTracker.currentGoal.approvals.filter(item => item.status === 'pending');
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.kind).toBe('external-side-effect');
+    expect(harness.prompt).not.toHaveBeenCalled();
+  });
+
+  it('continues after an approval bound to the exact replay plan is granted', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_replay' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: messagesWithTool('delete_file'),
+      config: { autoContinue: true, dedupeWindowMs: 0 }
+    });
+
+    const first = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+    expect(first.continued).toBe(false);
+    const pending = goalTracker.currentGoal.approvals[0];
+    expect(pending?.status).toBe('pending');
+    goalTracker.decideApproval(pending!.id, 'approved', 'user');
+
+    const second = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(second.action).toBe('FALLBACK');
+    expect(second.continued).toBe(true);
+    expect(harness.prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not unblock auto-continue with an approval for a different plan', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_replay' });
+    const wrong = goalTracker.requestApproval({
+      kind: 'destructive-operation',
+      summary: 'Some other destructive plan',
+      targetFingerprint: 'different-plan'
+    });
+    goalTracker.decideApproval(wrong.id, 'approved', 'user');
+    const harness = makeHarness({
+      goalTracker,
+      messages: messagesWithTool('delete_file'),
+      config: { autoContinue: true, dedupeWindowMs: 0 }
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.continued).toBe(false);
+    expect(harness.prompt).not.toHaveBeenCalled();
+    expect(
+      goalTracker.currentGoal.approvals.some(
+        item => item.status === 'pending' && item.targetFingerprint !== 'different-plan'
+      )
+    ).toBe(true);
+  });
+
+  it('records no approval for a read-only tool turn (conservative tool-parts guard still applies)', async () => {
+    const goalTracker = createGoalTracker({ directory: tempDir, goalId: 'goal_replay' });
+    const harness = makeHarness({
+      goalTracker,
+      messages: messagesWithTool('read'),
+      config: { autoContinue: true }
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.continued).toBe(false);
+    expect(harness.prompt).not.toHaveBeenCalled();
+    expect(goalTracker.currentGoal.approvals).toHaveLength(0);
   });
 });
 

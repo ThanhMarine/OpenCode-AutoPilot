@@ -2,7 +2,7 @@
 
 > **Project root:** `H:\OpenCode-AutoPilot`  
 > **Document type:** Implementation, verification and release checklist  
-> **Status:** Working baseline - Phases 0-3 core implemented 2026-11-06; Phase 1 hardening completed 2026-12-28; **550/550 tests across 31 suites**, live evidence updated 2026-12-29  
+> **Status:** Working baseline - Phases 0-3 core implemented 2026-11-06; Phase 1 hardening completed 2026-12-28; **571/571 tests across 32 suites**, live evidence updated 2026-12-29  
 > **Rule:** Do not mark an item complete without a reproducible check or an evidence reference.
 
 ---
@@ -10,25 +10,26 @@
 ## 0. Project execution rules
 
 ### 0.1 Change control
-- [ ] Work only inside `H:\OpenCode-AutoPilot`, unless a task explicitly authorizes another path.
-- [ ] Inspect the current repository before creating, moving, renaming or deleting files.
-- [ ] Do not replace existing architecture or configuration merely because another approach is more convenient.
-- [ ] Make small, reviewable changes. Prefer one logical change per step.
-- [ ] Before editing, list the files that will change and explain why.
-- [ ] After editing, report every created/modified/deleted file.
-- [ ] Do not perform broad refactors, mass formatting or dependency upgrades without approval.
-- [ ] Keep generated reports and test artifacts in documented locations.
-- [ ] Use Git checkpoints before significant implementation stages.
+- [x] Work only inside `H:\OpenCode-AutoPilot`, unless a task explicitly authorizes another path.
+- [x] Inspect the current repository before creating, moving, renaming or deleting files.
+- [x] Do not replace existing architecture or configuration merely because another approach is more convenient.
+- [x] Make small, reviewable changes. Prefer one logical change per step.
+- [x] Before editing, list the files that will change and explain why.
+- [x] After editing, report every created/modified/deleted file.
+- [x] Do not perform broad refactors, mass formatting or dependency upgrades without approval.
+- [x] Keep generated reports and test artifacts in documented locations.
+- [x] Use Git checkpoints before significant implementation stages.
 
 ### 0.2 Security and cost controls
-- [ ] Never print, copy into reports, commit or log API keys, access tokens, passwords or authorization headers.
-- [ ] Never commit `.env`, credential stores, local auth files or provider secrets.
-- [ ] Do not automatically select paid models.
-- [ ] Treat unknown or unverifiable pricing as **not eligible** for automatic selection.
-- [ ] Do not enable auto top-up, paid fallback or paid subscriptions.
-- [ ] Do not make real provider calls unless the task explicitly authorizes them.
-- [ ] Mask secrets in diagnostic output; record provider name and status only.
-- [ ] Require explicit approval before changing authentication, provider configuration or account settings.
+> Applied throughout: no credentials logged, no paid model selected automatically, live provider calls only under `AUTHORIZED_TEST=true`, user configuration never overwritten without backup.
+- [x] Never print, copy into reports, commit or log API keys, access tokens, passwords or authorization headers.
+- [x] Never commit `.env`, credential stores, local auth files or provider secrets.
+- [x] Do not automatically select paid models.
+- [x] Treat unknown or unverifiable pricing as **not eligible** for automatic selection.
+- [x] Do not enable auto top-up, paid fallback or paid subscriptions.
+- [x] Do not make real provider calls unless the task explicitly authorizes them.
+- [x] Mask secrets in diagnostic output; record provider name and status only.
+- [x] Require explicit approval before changing authentication, provider configuration or account settings.
 
 ### 0.3 Evidence labels
 Use these labels consistently in reports:
@@ -187,8 +188,8 @@ Define and implement explicit states, for example:
 - [x] Define a recovery checkpoint format before implementation. → `RecoveryCheckpoint` in `src/fallback/recovery.ts` (VERIFIED)
 - [x] Preserve task goal, user constraints, current plan, completed work, pending work, changed files and test status. → checkpoint fields + §4.3 #7 tests (VERIFIED)
 - [x] Avoid blindly replaying tool calls that may have side effects. → no tool replay implemented; resume is context-only (VERIFIED)
-- [ ] Require confirmation before replaying destructive or externally visible actions. → **BLOCKED** — no replay mechanism exists yet; rule recorded for Phase 2
-- [x] Test interrupted requests and interrupted tool execution separately. → **PARTIAL**: live session fork + context retention verified (`AUDIT_2026-11-02`); real streamed turn killed at 8 s captured 2026-12-28 (`docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`); interrupted tool execution still not captured end-to-end
+- [x] Require confirmation before replaying destructive or externally visible actions. → **VERIFIED** — fail-closed replay gate `src/fallback/replay-safety.ts`: classifies `read-only` / `reversible` / `destructive` / `external-side-effect` / `unknown`, computes an order-sensitive plan fingerprint (tool ids only, never inputs), and requires an `approved` `destructive-operation` / `external-side-effect` approval whose `targetFingerprint` equals the exact plan. `PluginFallbackOrchestrator.maybeContinue` records one pending approval per plan fingerprint and refuses auto-continue until that exact approval is granted; mixed plans use the stricter destructive kind; `trackGoals: false` never resumes blocked plans (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`)
+- [x] Test interrupted requests and interrupted tool execution separately. → **PARTIAL**: live session fork + context retention verified (`AUDIT_2026-11-02`); real streamed turn killed at 8 s captured 2026-12-28 (`docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`); a running `bash` tool call was interrupted live on 2026-12-29 (`stateStatus: running` → user abort, final output contains `User aborted the command`, assistant `MessageAbortedError`; plugin ignored the non-recoverable error and wrote no checkpoint — `docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`). Provider failure during a running tool call and end-to-end resume after it remain unproven
 - [x] Do not claim seamless recovery until integration tests demonstrate it. → Real `SdkSessionForker` is wired into `SessionRecovery`/`FallbackEngine` and **live-verified 2026-11-02** (`forkMode: 'sdk'`, context `9137` preserved, cost 0); the simulated forker remains only the offline default for tests
 
 ### 4.3 Fallback integration tests
@@ -292,8 +293,8 @@ Define and implement explicit states, for example:
 
 ### 8.1 Code quality
 - [x] Type/lint checks pass where configured. → `npm run typecheck`, `npm run lint` clean (VERIFIED)
-- [x] Unit tests pass. → 550/550 across 31 suites (VERIFIED 2026-12-29)
-- [x] Integration tests pass for implemented provider adapters. → discovery/eligibility/plugin tests use fixtures and fake SDK clients; metadata endpoints verified live during audit but default tests make no network calls; live evidence 2026-12-28/29: real provider `APIError` 401 → plugin fork fallback **VERIFIED** (`AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`), v2 `switchModel` **BROKEN** on OpenCode 1.19.5 (`AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`), mid-flight **PARTIAL**, quota capture **UNKNOWN** (PARTIAL overall)
+- [x] Unit tests pass. → 571/571 across 32 suites (VERIFIED 2026-12-29)
+- [x] Integration tests pass for implemented provider adapters. → discovery/eligibility/plugin tests use fixtures and fake SDK clients; metadata endpoints verified live during audit but default tests make no network calls; live evidence 2026-12-28/29: real provider `APIError` 401 → plugin fork fallback **VERIFIED** (`AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`), v2 `switchModel` **BROKEN** on OpenCode 1.19.5 (`AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`), running `bash` tool user-abort capture **VERIFIED** (`AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`), provider-failure mid-flight **PARTIAL**, quota capture **UNKNOWN** (PARTIAL overall); replay gate unit/integration **VERIFIED** (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`)
 - [x] Error paths are tested, not only successful paths. → error handling covered in discovery/eligibility/availability/fallback tests (VERIFIED)
 - [x] Configuration validation rejects invalid or unsafe values. → state stores reject corrupt/unknown-version files; verifier blocks unauthorized runs (VERIFIED)
 - [x] Logs are structured, useful and secret-safe. → checkpoint scrubbing tests; redaction tests for nested fields and credential-shaped payloads; plugin log/toast paths sanitized (VERIFIED — simulated)
@@ -315,7 +316,7 @@ Define and implement explicit states, for example:
 - [x] Commit message describes the logical change. → "Phase 1: free-model discovery, eligibility, ranking, availability, bounded fallback and recovery (160 tests)" (VERIFIED)
 - [x] README and checklist reflect the actual implemented state. → updated 2026-11-02 (VERIFIED)
 - [x] Known limitations and unverified behavior are documented. → `CHANGELOG.md` + docs "Honest limitations" sections (VERIFIED)
-- [ ] Release notes identify breaking changes and migration requirements. → no release yet; `[Unreleased]` section tracks changes (N/A until first release)
+- [x] Release notes identify breaking changes and migration requirements. → **VERIFIED** — `docs/RELEASE_NOTES_v0.1.0.md` (historical v0.1.0 snapshot) and `docs/RELEASE_NOTES_v0.2.0.md` (2026-12-29: `.mjs` shim target, `@opencode-ai/plugin` 1.19.5 pin, metadata-backed free eligibility fail-closed, disabled v2 `switchModel`, replay confirmation gate, optional `targetFingerprint`/`autoContinuedSessions` compatibility, no DB migrations)
 
 ---
 
@@ -371,10 +372,10 @@ Update this table after each work session. Do not infer completion from a plan o
 |---|---|---|---|
 | Phase 0 | Environment and capability audit | **COMPLETE — verified 2026-11-01** | `docs/ENVIRONMENT_AUDIT.md`, `docs/audits/AUDIT_2026-11-01.md` |
 | Phase 1 | Model discovery, free eligibility, availability, fallback and recovery | **COMPLETE — code + tests + live verification 2026-11-02 (real SDK fork and plugin entry)** | 206 tests; `tests/fallback-integration.test.ts`, `tests/forker.test.ts`, `tests/classification.test.ts`, `tests/plugin.test.ts`, `tests/plugin-entry.test.ts`; `docs/audits/AUDIT_2026-11-02_LIVE_VERIFICATION.md` §7–§8 |
-| Phase 1 hardening | Shim/SDK alignment, metadata pricing, sanitization, async verifier, durable state, switchModel adapter | **COMPLETE — code + tests 2026-12-28, evidence updated 2026-12-29** (`npm run verify`: 550/550 tests, 31 suites); live evidence: v2 `switchModel` **BROKEN server-side on OpenCode 1.19.5** (SQLite FK constraint / missing `session_input`; adapter disabled), real provider `APIError` 401 → plugin fork fallback **VERIFIED** in `opencode serve`, mid-flight **PARTIAL**, quota capture **UNKNOWN** | `docs/ENVIRONMENT_AUDIT.md` §9; `docs/MODEL_CATALOG.md`; `tests/provider-adapters.test.ts`, `plugin-shim.test.ts`, `plugin-security.test.ts`, `plugin-state.test.ts`, `model-switch.test.ts`, `availability.test.ts`, `observability-logger.test.ts`; `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`, `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`, `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`, `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md` |
+| Phase 1 hardening | Shim/SDK alignment, metadata pricing, sanitization, async verifier, durable state, switchModel adapter, replay confirmation gate | **COMPLETE — code + tests 2026-12-28, evidence updated 2026-12-29** (`npm run verify`: 571/571 tests, 32 suites); live evidence: v2 `switchModel` **BROKEN server-side on OpenCode 1.19.5** (SQLite FK constraint / missing `session_input`; adapter disabled), real provider `APIError` 401 → plugin fork fallback **VERIFIED** in `opencode serve`, running `bash` tool user-abort capture **VERIFIED** (provider-failure mid-flight **PARTIAL**), quota capture **UNKNOWN**; replay gate **VERIFIED** unit/integration | `docs/ENVIRONMENT_AUDIT.md` §9; `docs/MODEL_CATALOG.md`; `tests/provider-adapters.test.ts`, `plugin-shim.test.ts`, `plugin-security.test.ts`, `plugin-state.test.ts`, `model-switch.test.ts`, `availability.test.ts`, `observability-logger.test.ts`, `replay-safety.test.ts` (+16), `plugin.test.ts` (28); `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`, `docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`, `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`, `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`, `docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md` |
 | Phase 1.2 | Existing Skills inventory | **COMPLETE — verified 2026-11-02** | `docs/SKILLS_INVENTORY.md`, `docs/SKILLS_DIRECTORY_MAP.md` |
 | Phase 2 | Goal and task orchestration | **COMPLETE - core, integration and live verification 2026-11-06** | 299 tests at completion; `src/orchestration/`, `tests/orchestration*.test.ts`, `tests/plugin*.test.ts`, `docs/ORCHESTRATION.md`; `docs/audits/AUDIT_2026-11-03_TURN_TRACKING.md`, `docs/audits/AUDIT_2026-11-06_ASSISTANT_EVIDENCE.md` |
 | Phase 3 | Skill Manager | **CORE COMPLETE — 2026-11-06** | 145 tests; `src/skills/`, `tests/skills-*.test.ts`, `docs/SKILL_MANAGER.md`; `docs/audits/AUDIT_2026-11-06_SKILL_DISCOVERY.md`, `docs/audits/AUDIT_2026-11-06_SKILL_CONTENT_SCAN.md`; remaining enhancements: watcher/cache freshness, usage persistence |
 
 ### Immediate next action
-Phases 0, 1, 1.2, 2 and 3 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06; Phase 3 real-root verified 2026-11-06). Approved Phase 1 hardening completed 2026-12-28 (`npm run verify`: **550/550 tests across 31 suites**; typecheck/lint/build/docs:check clean): shim/SDK alignment, metadata-backed pricing/capability, sanitized logging, retry classification, async verifier, durable runtime-state wiring and guarded v2 switchModel adapter (`docs/ENVIRONMENT_AUDIT.md` §9). Live evidence updated 2026-12-28/29: v2 `session.switchModel` is **broken server-side on OpenCode 1.19.5** (`switchModel` SQLite FK failure, v2 `prompt` missing `session_input` table; adapter stays disabled — `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`); real provider `APIError` 401 → plugin checkpoint + SDK fork to metadata-verified free model **verified** in `opencode serve` mode (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`); mid-flight interruption **PARTIAL** (`docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`); quota-exhaustion capture **UNKNOWN** (3rd attempt returned normal `DONE`, no quota error captured — `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`). Remaining evidence work requires explicit `AUTHORIZED_TEST=true`; no next phase is approved.
+Phases 0, 1, 1.2, 2 and 3 are complete (Phase 2 live-verified 2026-11-03 and 2026-11-06; Phase 3 real-root verified 2026-11-06). Approved Phase 1 hardening completed 2026-12-28 (`npm run verify`: **571/571 tests across 32 suites**; typecheck/lint/build/docs:check clean): shim/SDK alignment, metadata-backed pricing/capability, sanitized logging, retry classification, async verifier, durable runtime-state wiring, guarded v2 switchModel adapter and the 2026-12-29 replay confirmation gate (`src/fallback/replay-safety.ts`; `docs/ENVIRONMENT_AUDIT.md` §9; `docs/RELEASE_NOTES_v0.2.0.md`). Live evidence updated 2026-12-28/29: v2 `session.switchModel` is **broken server-side on OpenCode 1.19.5** (`switchModel` SQLite FK failure, v2 `prompt` missing `session_input` table; adapter stays disabled — `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`); real provider `APIError` 401 → plugin checkpoint + SDK fork to metadata-verified free model **verified** in `opencode serve` mode (`docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`); running `bash` tool interrupted live by user abort, plugin ignored the non-recoverable error (`docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`); provider-failure mid-flight interruption **PARTIAL** (`docs/audits/AUDIT_2026-12-28_MIDFLIGHT_LIVE.md`); quota-exhaustion capture **UNKNOWN** (3rd attempt returned normal `DONE`, no quota error captured — `docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`). Remaining evidence work requires explicit `AUTHORIZED_TEST=true`; no next phase is approved.

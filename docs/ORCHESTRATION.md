@@ -1,7 +1,13 @@
 # Goal and Task Orchestration (Phase 2)
 
-> **Status:** core model implemented 2026-11-02. Plugin wiring for fallback and
-> failure outcomes implemented 2026-11-03; live-turn/approval UX is pending.
+> **Status:** core model implemented 2026-11-02. Plugin wiring for fallback,
+> failure outcomes, turn tracking and assistant evidence implemented and
+> live-verified 2026-11-03/06. Pending approvals are surfaced through TUI
+> toasts and `pendingApprovalsMessage()`. 2026-12-29 adds fingerprint-bound
+> replay confirmation: `destructive-operation` / `external-side-effect`
+> approvals carry an optional `targetFingerprint` and block auto-continue until
+> explicitly approved. Interactive approve/reject commands remain future work
+> (decisions are currently recorded through the API/tests).
 
 ## 1. Purpose
 
@@ -87,6 +93,15 @@ All of these require an explicit approval before they are applied:
 `scope-change` request. A rejected or pending request cannot change scope, and
 a non-scope approval cannot be reused for one.
 
+Approvals may carry an optional `targetFingerprint` binding the decision to one
+exact operation. The replay gate (`src/fallback/replay-safety.ts`) uses it for
+replay plans: a destructive, externally visible or unclassified replay plan
+records a pending request whose fingerprint is the order-sensitive hash of the
+plan, and auto-continue proceeds only when an `approved` request of the matching
+kind carries the same fingerprint. Approvals without a matching fingerprint are
+never accepted for replay. The field is optional, so existing goal files remain
+valid.
+
 ## 6. Progress report
 
 `buildProgressReport(goal)` returns:
@@ -156,6 +171,11 @@ The plugin entry point creates a `GoalTracker` under
   session, forked session and forked model;
 - `session.error` → cooldown/pause: marks the matching session task `blocked`
   with the preserved reason;
+- auto-continue replay gate: before resuming a failed turn, the failed turn's
+  tool parts are classified and fingerprinted. Destructive / externally visible
+  / unclassified plans record a pending approval (once per exact plan) and show
+  a warning toast instead of resuming; read-only / reversible tool turns stay
+  conservatively blocked without an approval;
 - goal tracking can be disabled with `trackGoals: false` or
   `AUTOPILOT_TRACK_GOALS=false`.
 
@@ -180,7 +200,13 @@ a tool-using probe linked `toolParts: true`. Evidence:
 
 ## 10. Remaining work (honest)
 
-- Phase 2 integration items are complete. Phase 3 (Skill Manager) is not
-  started.
+- Phase 2 integration items are complete. Phase 3 (Skill Manager) core is
+  complete and real-root verified 2026-11-06 (`docs/SKILL_MANAGER.md`).
 - Evidence is text-only: a purely tool-calling turn completes without a text
   summary (flagged through `links.toolParts`).
+- Approval decisions are recorded through the API (`requestApproval` /
+  `decideApproval`) and pending requests are surfaced in toasts/tool output;
+  dedicated interactive approve/reject commands are not implemented yet.
+- Auto-continue still refuses tool-using turns after replay classification
+  unless an approval bound to the exact plan fingerprint was granted; the
+  interrupted-tool live probe covers a user abort, not provider-failure recovery.

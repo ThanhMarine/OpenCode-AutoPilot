@@ -40,8 +40,10 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 ## 4. Tool-replay safety
 
 - AutoPilot performs **no tool replay** on resume: recovery transfers *context* (plan/completed/pending/files), not a re-execution queue. (**VERIFIED** — no replay code exists)
-- Confirmation-before-replay for destructive actions: **BLOCKED** — no replay mechanism exists; rule reserved for Phase 2.
-- Interrupted-request vs interrupted-tool-execution testing: **PARTIAL** — live session control is now authorized and fork/context transfer is verified; mid-flight kill/interrupt scenarios are still untested.
+- **Confirmation-before-replay gate:** `src/fallback/replay-safety.ts` classifies each replay action (`read-only`, `reversible`, `destructive`, `external-side-effect`, `unknown`), computes an order-sensitive SHA-256 plan fingerprint (session id + ordered tool/effect pairs; tool inputs are never included), and fails closed. Destructive, externally visible and unclassified actions require an `approved` `destructive-operation` / `external-side-effect` request whose `targetFingerprint` equals the exact plan; mixed plans use the stricter `destructive-operation` kind. Pending or rejected approvals never allow replay. (**VERIFIED** — `tests/replay-safety.test.ts`; orchestrator integration in `tests/plugin.test.ts`)
+- **Orchestrator wiring:** when a failed turn contains tool parts, `PluginFallbackOrchestrator.maybeContinue` evaluates the plan before resuming. Blocked plans log a sanitized warning, show a warning toast, and record a single pending approval bound to the fingerprint (deduped by kind + fingerprint, so repeated failures do not create duplicates). Auto-continue with tools still requires that exact approval; read-only/reversible tool turns remain conservatively blocked without creating an approval. With `trackGoals: false` no approval can be recorded, so blocked plans never resume. (**VERIFIED** — `tests/plugin.test.ts`)
+- **Live interrupted tool execution:** 2026-12-29 probe aborted a running `bash` tool call (`stateStatus: "running"` → user abort; final tool output contains `User aborted the command`; assistant error `MessageAbortedError`); the plugin logged `Ignored non-recoverable session error`, wrote no checkpoint and did not fall back. Evidence: `docs/audits/AUDIT_2026-12-29_MIDFLIGHT_TOOL_LIVE.md`. (**VERIFIED** — user-abort path only)
+- Interrupted-request vs interrupted-tool-execution testing: **PARTIAL** — both a streamed request interrupted at 8 s (2026-12-28) and a running tool call interrupted by user abort (2026-12-29) have live evidence; a **provider** failure during a running tool call and end-to-end resume after it remain unproven.
 
 ## 5. Honest recovery claims
 
@@ -53,4 +55,5 @@ Defined in `src/fallback/recovery.ts` **before** implementation use:
 | No duplicate work items after recovery | VERIFIED — simulated tests §4.3 #8 |
 | `session.fork` creates a new session and preserves context across a model change | **VERIFIED — live, 2026-11-02** (`AUDIT_2026-11-02_LIVE_VERIFICATION.md`) |
 | AutoPilot's `SessionRecovery` wired to the real fork | **VERIFIED — 2026-11-02 follow-up** — `SdkSessionForker` live against `opencode serve`: new session id, `forkMode: 'sdk'`, context `9137` preserved, cost 0 |
-| Seamless recovery on a real OpenCode session | **Context transfer verified end-to-end**; mid-flight interrupted-request handling remains **PARTIAL** (no blocked-request control) |
+| Replay confirmation for destructive/external/unknown actions | **VERIFIED** — fail-closed gate + fingerprint-bound approval; orchestrator refuses and records one pending request (`tests/replay-safety.test.ts`, `tests/plugin.test.ts`) |
+| Seamless recovery on a real OpenCode session | **Context transfer verified end-to-end**; interrupted-request and interrupted-tool live captures exist, but provider-failure recovery during a running tool call and end-to-end resume remain **PARTIAL** |

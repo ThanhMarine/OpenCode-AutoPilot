@@ -107,6 +107,18 @@ collectCounts(
   'hardening verification count',
   passedTotalSuites
 );
+collectCounts(
+  'docs/RELEASE_NOTES_v0.2.0.md',
+  /\*\*(\d+)\/(\d+) tests across (\d+) suites\*\*/g,
+  'v0.2.0 release notes test count',
+  passedTotalSuites
+);
+collectCounts(
+  'docs/RELEASE_NOTES_v0.2.0.md',
+  /\*\*(\d+)\/(\d+) tests\n\s+across (\d+) suites\*\*/g,
+  'v0.2.0 verification test count',
+  passedTotalSuites
+);
 
 const first = reportedCounts[0];
 for (const entry of reportedCounts) {
@@ -132,7 +144,9 @@ const activeDocs = [
   'docs/MODEL_CATALOG.md',
   'docs/PLUGIN_INSTALL.md',
   'docs/RELEASE.md',
-  'docs/SESSION_RECOVERY.md'
+  'docs/SESSION_RECOVERY.md',
+  'docs/ORCHESTRATION.md',
+  'docs/RELEASE_NOTES_v0.2.0.md'
 ];
 for (const file of activeDocs) {
   const content = read(file);

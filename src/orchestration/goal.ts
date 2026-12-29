@@ -311,13 +311,16 @@ export function requestApproval(
     throw new Error(`Duplicate approval id: ${id}`);
   }
 
-  next.approvals.push({
+  const approval: ApprovalRequest = {
     id,
     kind: input.kind,
     summary,
     status: 'pending',
     requestedAt: at
-  });
+  };
+  const fingerprint = input.targetFingerprint?.trim();
+  if (fingerprint) approval.targetFingerprint = fingerprint;
+  next.approvals.push(approval);
   next.updatedAt = at;
   return next;
 }
