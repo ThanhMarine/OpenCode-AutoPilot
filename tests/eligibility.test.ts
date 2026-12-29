@@ -241,4 +241,37 @@ describe('FreeVerificationService', () => {
     expect(stats.entries[0].key).toBe('mock:mock/model');
     expect(stats.entries[0].status).toBe('ELIGIBLE');
   });
+
+  it('fails closed and does not cache when the adapter throws', async () => {
+    mockAdapter.verifyFreeStatus.mockRejectedValue(new Error('network down with key sk-secret123'));
+
+    const result = await service.verify('mock/model', 'mock');
+
+    expect(result.status).toBe('INELIGIBLE_UNKNOWN');
+    expect(result.evidence).toContain('Free verification failed');
+    expect(result.evidence).not.toContain('sk-secret123');
+    expect(service.getCacheStats().size).toBe(0);
+    expect(mockAdapter.verifyFreeStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a cached ELIGIBLE result after a failed re-verification', async () => {
+    const shortCacheService = new FreeVerificationService({ recheckIntervalMs: 5, allowStaleCache: true });
+    shortCacheService.registerAdapter(mockAdapter);
+    const eligible = createFreeVerificationResult({ modelId: 'mock/model' });
+    mockAdapter.verifyFreeStatus
+      .mockResolvedValueOnce(eligible)
+      .mockRejectedValueOnce(new Error('provider metadata unavailable'))
+      .mockRejectedValueOnce(new Error('provider metadata still unavailable'));
+
+    expect((await shortCacheService.verify('mock/model', 'mock')).status).toBe('ELIGIBLE');
+    await new Promise(r => setTimeout(r, 10));
+
+    const failed = await shortCacheService.verify('mock/model', 'mock');
+    expect(failed.status).toBe('INELIGIBLE_UNKNOWN');
+    expect(shortCacheService.getCacheStats().size).toBe(0);
+
+    const again = await shortCacheService.verify('mock/model', 'mock');
+    expect(again.status).toBe('INELIGIBLE_UNKNOWN');
+    expect(mockAdapter.verifyFreeStatus).toHaveBeenCalledTimes(3);
+  });
 });

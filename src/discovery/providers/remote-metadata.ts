@@ -25,8 +25,12 @@ export interface RemoteJsonResult {
   source: string;
 }
 
+export interface CatalogLineSource {
+  getLines(): string[] | Promise<string[]>;
+}
+
 export interface MetadataAdapterOptions {
-  catalog?: { getLines(): string[] };
+  catalog?: CatalogLineSource;
   metadataUrl?: string;
   fetchImpl?: MetadataFetch;
   metadataTtlMs?: number;

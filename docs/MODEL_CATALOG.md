@@ -53,4 +53,4 @@ Missing values stay `undefined` and are treated as unknown by the capability ran
 - `verifiedAt` is stamped at verification time, not a live request/quota check; catalog presence and availability remain separate facts.
 - Quota/rate-limit signals per model: **UNKNOWN** until authorized live capture (`AUTHORIZED_TEST=true`).
 - Capability ranking uses metadata-derived dimensions only — **no benchmark scores are assigned or implied**. (**VERIFIED**)
-- v2 `session.switchModel` is typed in SDK 1.19.5 but runtime exposure/behavior to the plugin is **UNKNOWN** pending an authorized live probe.
+- v2 `session.switchModel` is typed in SDK 1.19.5 but is **BROKEN server-side on OpenCode 1.19.5** (`switchModel` SQLite `FOREIGN KEY constraint failed` on `session_message`; v2 `prompt` `no such table: session_input`; v2 `wait` 503). The `SdkV2SwitchModelAdapter` stays disabled; verified `session.fork` remains the fallback. Live probe: `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md`.

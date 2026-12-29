@@ -375,3 +375,95 @@ describe('ModelRegistry capability metadata flow', () => {
     expect(ranked[0]!.score).toBeGreaterThan(ranked[1]!.score);
   });
 });
+
+describe('Provider scope beyond OpenCode Zen and OpenRouter', () => {
+  it('ignores models from other providers during Zen and OpenRouter discovery', async () => {
+    const zen = new OpenCodeZenAdapter({
+      catalog: zenCatalog,
+      fetchImpl: jsonResponse({ data: zenFixture })
+    });
+    const openrouter = new OpenRouterAdapter({
+      catalog: zenCatalog,
+      fetchImpl: jsonResponse({ data: [] })
+    });
+
+    const zenModels = await zen.discoverModels();
+    const routerModels = await openrouter.discoverModels();
+
+    expect(zenModels.some(m => m.provider !== 'opencode')).toBe(false);
+    expect(routerModels.some(m => m.provider !== 'openrouter')).toBe(false);
+    expect(zenModels.some(m => m.id === 'ollama-cloud/llama')).toBe(false);
+    expect(routerModels.some(m => m.id === 'ollama-cloud/llama')).toBe(false);
+  });
+
+  it('never marks an unlisted third-party model eligible', async () => {
+    const zen = new OpenCodeZenAdapter({
+      catalog: zenCatalog,
+      fetchImpl: jsonResponse({ data: zenFixture })
+    });
+    const openrouter = new OpenRouterAdapter({
+      catalog: zenCatalog,
+      fetchImpl: jsonResponse({ data: [] })
+    });
+
+    const zenResult = await zen.verifyFreeStatus('ollama-cloud/llama');
+    const routerResult = await openrouter.verifyFreeStatus('ollama-cloud/llama');
+
+    expect(zenResult.status).toBe('INELIGIBLE_UNKNOWN');
+    expect(routerResult.status).toBe('INELIGIBLE_UNKNOWN');
+  });
+
+  it('supports registering a custom provider adapter alongside defaults', async () => {
+    const registry = new ModelRegistry();
+    expect(registry.getAdapterIds()).toEqual(['opencode', 'openrouter']);
+
+    const metadata: ModelMetadata = {
+      id: 'ollama-cloud/llama-free-fixture',
+      displayName: 'Custom Fixture',
+      provider: 'ollama-cloud',
+      providerModelId: 'llama-free-fixture',
+      pricing: 'free',
+      freeIndicator: 'verified-free',
+      discoveredAt: new Date().toISOString(),
+      rawEvidence: {}
+    };
+    registry.registerAdapter({
+      providerId: 'ollama-cloud',
+      providerName: 'Ollama Cloud',
+      discoverModels: async () => [metadata],
+      getModelMetadata: async id => (id === metadata.id ? metadata : null),
+      verifyFreeStatus: async modelId => ({
+        modelId,
+        provider: 'ollama-cloud',
+        status: 'ELIGIBLE',
+        evidence: 'fixture metadata verified zero price',
+        verifiedAt: new Date().toISOString(),
+        method: 'api-verification'
+      })
+    });
+
+    expect(registry.getAdapterIds()).toContain('ollama-cloud');
+
+    // Replace default adapters so this unit test makes no live CLI/network
+    // calls; the custom adapter's verified model must be discovered/eligible.
+    (registry as any).adapters.clear();
+    registry.registerAdapter({
+      providerId: 'ollama-cloud',
+      providerName: 'Ollama Cloud',
+      discoverModels: async () => [metadata],
+      getModelMetadata: async id => (id === metadata.id ? metadata : null),
+      verifyFreeStatus: async modelId => ({
+        modelId,
+        provider: 'ollama-cloud',
+        status: 'ELIGIBLE',
+        evidence: 'fixture metadata verified zero price',
+        verifiedAt: new Date().toISOString(),
+        method: 'api-verification'
+      })
+    });
+
+    const models = await registry.discoverAll();
+    expect(models.some(m => m.id === metadata.id)).toBe(true);
+    expect(registry.getEligibleModels().some(m => m.id === metadata.id)).toBe(true);
+  });
+});

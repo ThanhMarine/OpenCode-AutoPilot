@@ -47,7 +47,7 @@ interface ZenEvaluation {
 export class OpenCodeZenAdapter implements ProviderAdapter {
   readonly providerId = 'opencode';
   readonly providerName = 'OpenCode Zen';
-  private readonly catalog: { getLines(): string[] };
+  private readonly catalog: { getLines(): string[] | Promise<string[]> };
   private readonly metadata: RemoteJsonCache;
 
   constructor(options: MetadataAdapterOptions = {}) {
@@ -62,7 +62,7 @@ export class OpenCodeZenAdapter implements ProviderAdapter {
   }
 
   async discoverModels(): Promise<ModelMetadata[]> {
-    const lines = this.catalog.getLines();
+    const lines = await this.catalog.getLines();
     const metadata = await this.loadMetadata();
     const models: ModelMetadata[] = [];
     const discoveredAt = new Date().toISOString();

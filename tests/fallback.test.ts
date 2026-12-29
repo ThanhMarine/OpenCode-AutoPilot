@@ -188,6 +188,64 @@ describe('FallbackPolicy', () => {
     
     expect(decision.selectedModel?.id).not.toBe(failedModel.id);
   });
+
+  it('preserves ranked candidate order instead of sorting by verification time', () => {
+    const failedModel = createNormalizedModel({ id: 'test/failed' });
+    const olderButHigherRanked = createNormalizedModel({
+      id: 'test/higher-ranked',
+      freeStatus: {
+        modelId: 'test/higher-ranked',
+        provider: 'test',
+        status: 'ELIGIBLE',
+        evidence: 'Free model',
+        verifiedAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+        method: 'api-verification'
+      }
+    });
+    const newerLowerRanked = createNormalizedModel({
+      id: 'test/lower-ranked',
+      freeStatus: {
+        modelId: 'test/lower-ranked',
+        provider: 'test',
+        status: 'ELIGIBLE',
+        evidence: 'Free model',
+        verifiedAt: new Date().toISOString(),
+        method: 'api-verification'
+      }
+    });
+
+    const decision = policy.decide(
+      failedModel,
+      'QUOTA_EXHAUSTED',
+      [olderButHigherRanked, newerLowerRanked],
+      0,
+      0
+    );
+
+    // The old verification date is intentionally far in the past (expired by
+    // default TTL), so only the fresh candidate is selectable here.
+    expect(decision.selectedModel?.id).toBe('test/lower-ranked');
+
+    const freshHigherRanked = createNormalizedModel({
+      id: 'test/fresh-higher-ranked',
+      freeStatus: {
+        modelId: 'test/fresh-higher-ranked',
+        provider: 'test',
+        status: 'ELIGIBLE',
+        evidence: 'Free model',
+        verifiedAt: new Date(Date.now() - 1000).toISOString(),
+        method: 'api-verification'
+      }
+    });
+    const decision2 = policy.decide(
+      failedModel,
+      'QUOTA_EXHAUSTED',
+      [freshHigherRanked, newerLowerRanked],
+      0,
+      0
+    );
+    expect(decision2.selectedModel?.id).toBe('test/fresh-higher-ranked');
+  });
 });
 
 describe('SessionRecovery', () => {

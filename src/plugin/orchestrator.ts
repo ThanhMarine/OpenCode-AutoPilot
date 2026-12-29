@@ -23,6 +23,12 @@ import {
   evaluateReplayPlan
 } from '../fallback/replay-safety.js';
 import type { ReplayDecision, ReplayPlan } from '../fallback/replay-safety.js';
+import {
+  FreeModelWatch,
+  assessFreeModel,
+  type FreeModelAssessment
+} from '../eligibility/free-lifecycle.js';
+import { DEFAULT_FREE_VERIFICATION_TTL_MS } from '../eligibility/free-policy.js';
 
 export interface FallbackContext {
   sourceSessionId: string;
@@ -45,6 +51,12 @@ export interface OrchestratorConfig {
   discoveryTtlMs: number;
   dedupeWindowMs: number;
   resumePrompt: string;
+  /** Maximum age of a free verification before it stops being eligible. */
+  freeVerificationTtlMs: number;
+  /** Minimum interval between repeated warnings about the same model/session. */
+  modelWatchDedupeMs: number;
+  /** Preflight check that warns when the active model is no longer verified free. */
+  proactiveFreeWatch: boolean;
 }
 
 const DEFAULT_CONFIG: OrchestratorConfig = {
@@ -53,7 +65,10 @@ const DEFAULT_CONFIG: OrchestratorConfig = {
   dedupeWindowMs: 10_000,
   resumePrompt:
     'Continue the interrupted task using the conversation above. ' +
-    'Do not repeat work that is already complete and do not re-run tools that already succeeded.'
+    'Do not repeat work that is already complete and do not re-run tools that already succeeded.',
+  freeVerificationTtlMs: DEFAULT_FREE_VERIFICATION_TTL_MS,
+  modelWatchDedupeMs: 5 * 60_000,
+  proactiveFreeWatch: true
 };
 
 export interface OrchestratorDeps {
@@ -133,6 +148,8 @@ export class PluginFallbackOrchestrator {
   private readonly attemptsBySession = new Map<string, number>();
   private readonly lastHandledAt = new Map<string, number>();
   private readonly inFlight = new Set<string>();
+  private readonly freeWatchNotifiedAt = new Map<string, number>();
+  private readonly freeWatch: FreeModelWatch;
   private candidateCache: { models: NormalizedModel[]; fetchedAt: number } | null = null;
   private goalTracker?: GoalTracker;
 
@@ -140,6 +157,10 @@ export class PluginFallbackOrchestrator {
     this.deps = deps;
     this.config = { ...DEFAULT_CONFIG, ...deps.config };
     this.now = deps.now ?? (() => Date.now());
+    this.freeWatch = new FreeModelWatch({
+      ttlMs: this.config.freeVerificationTtlMs,
+      now: this.now
+    });
     this.goalTracker = deps.goalTracker;
     this.restoreRuntimeState();
   }
@@ -218,6 +239,20 @@ export class PluginFallbackOrchestrator {
         currentModel === activeModel
           ? initialContext
           : { ...initialContext, originalModel: currentModel };
+
+      const activeAssessment = assessFreeModel(candidates, activeModel.id, {
+        ttlMs: this.config.freeVerificationTtlMs,
+        now: this.now
+      });
+      if (activeAssessment.state !== 'ELIGIBLE') {
+        await this.deps.log('warn', 'Active model is not a currently verified free model', {
+          sessionID,
+          model: activeModel.id,
+          state: activeAssessment.state,
+          reason: activeAssessment.reason,
+          replacement: activeAssessment.replacement?.id ?? null
+        });
+      }
 
       const engine = new FallbackEngine(
         this.deps.policy,
@@ -681,7 +716,76 @@ export class PluginFallbackOrchestrator {
     }
     const models = await this.deps.discoverCandidates();
     this.candidateCache = { models, fetchedAt: this.now() };
+    const observation = this.freeWatch.observe(models);
+    if (observation.changes.length > 0) {
+      await this.deps.log('info', 'Free model eligibility changes detected', {
+        changes: observation.changes.map(change => ({
+          modelId: change.modelId,
+          transition: change.transition,
+          currentStatus: change.currentStatus
+        }))
+      });
+    }
     return models;
+  }
+
+  /**
+   * Proactive free-model lease check for the active session model. It never
+   * changes the host model (OpenCode 1.19.5 has no reliable switch API); it
+   * warns the operator and names the next verified free replacement that the
+   * normal error-triggered fallback will select.
+   */
+  async checkFreeModelStatus(
+    sessionID: string,
+    ref: PluginModelRef
+  ): Promise<FreeModelAssessment | null> {
+    if (!this.config.proactiveFreeWatch) return null;
+    try {
+      const candidates = await this.getCandidates();
+      const modelId = `${ref.providerID}/${ref.modelID}`;
+      const assessment = assessFreeModel(candidates, modelId, {
+        ttlMs: this.config.freeVerificationTtlMs,
+        now: this.now
+      });
+      if (assessment.state === 'ELIGIBLE') return assessment;
+
+      const looksFree = ref.modelID.endsWith(':free') || ref.modelID.endsWith('-free');
+      if (!looksFree && !this.freeWatch.wasEverEligible(modelId)) {
+        // A non-free-looking model the user selected intentionally is outside
+        // the free-model watch; fallback still refuses paid candidates.
+        return assessment;
+      }
+
+      const dedupeKey = `${sessionID}:${modelId}:${assessment.state}:${assessment.replacement?.id ?? 'none'}`;
+      const lastNotifiedAt = this.freeWatchNotifiedAt.get(dedupeKey);
+      if (lastNotifiedAt !== undefined && this.now() - lastNotifiedAt < this.config.modelWatchDedupeMs) {
+        return assessment;
+      }
+      this.freeWatchNotifiedAt.set(dedupeKey, this.now());
+
+      await this.deps.log('warn', 'Active model is no longer a verified free model', {
+        sessionID,
+        model: modelId,
+        state: assessment.state,
+        reason: assessment.reason,
+        replacement: assessment.replacement?.id ?? null
+      });
+      const replacementText = assessment.replacement
+        ? `Verified free alternative: ${assessment.replacement.id}. AutoPilot will switch to it on the next recoverable provider error; select it manually to switch now.`
+        : 'No verified free alternative is available; AutoPilot will pause instead of selecting a paid model.';
+      await this.deps.notify(
+        `Model ${modelId} is not currently eligible as a free model (${assessment.state}). ${replacementText}`,
+        'warning',
+        'AutoPilot free model'
+      );
+      return assessment;
+    } catch (error) {
+      await this.deps.log(
+        'warn',
+        `Free-model eligibility check failed: ${(error as Error).message}`
+      );
+      return null;
+    }
   }
 
   recordRequest(sessionId: string, text?: string, messageId?: string): void {

@@ -563,3 +563,113 @@ describe('PluginFallbackOrchestrator — goal tracking', () => {
     expect(harness.orchestrator.pendingApprovalsMessage()).toBeNull();
   });
 });
+
+function paidModel(id: string, evidence = 'provider reports paid pricing'): NormalizedModel {
+  const provider = id.split('/')[0]!;
+  return {
+    id,
+    provider,
+    providerModelId: id.split('/')[1] ?? id,
+    displayName: id,
+    pricing: 'paid',
+    freeStatus: {
+      modelId: id,
+      provider,
+      status: 'INELIGIBLE_PAID',
+      evidence,
+      verifiedAt: new Date().toISOString(),
+      method: 'api-verification'
+    },
+    discoveredAt: new Date().toISOString(),
+    rawEvidence: {}
+  };
+}
+
+describe('PluginFallbackOrchestrator — free model lifecycle', () => {
+  it('warns once when the active model became paid and names the ranked free replacement', async () => {
+    const harness = makeHarness({
+      candidates: [
+        paidModel('openrouter/current:free'),
+        freeModel('opencode/first-free'),
+        freeModel('opencode/second-free')
+      ]
+    });
+
+    const first = await harness.orchestrator.checkFreeModelStatus('ses_1', {
+      providerID: 'openrouter',
+      modelID: 'current:free'
+    });
+    const second = await harness.orchestrator.checkFreeModelStatus('ses_1', {
+      providerID: 'openrouter',
+      modelID: 'current:free'
+    });
+
+    expect(first?.state).toBe('PAID');
+    expect(first?.replacement?.id).toBe('opencode/first-free');
+    expect(second?.state).toBe('PAID');
+    expect(harness.showToast).toHaveBeenCalledTimes(1);
+    expect(harness.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('opencode/first-free'),
+      'warning',
+      'AutoPilot free model'
+    );
+  });
+
+  it('does not warn about a deliberately selected non-free-looking paid model', async () => {
+    const harness = makeHarness({
+      candidates: [paidModel('openrouter/paid-claude'), freeModel('opencode/free-alt')]
+    });
+
+    const assessment = await harness.orchestrator.checkFreeModelStatus('ses_1', {
+      providerID: 'openrouter',
+      modelID: 'paid-claude'
+    });
+
+    expect(assessment?.state).toBe('PAID');
+    expect(harness.showToast).not.toHaveBeenCalled();
+  });
+
+  it('detects a free model that disappeared after being verified free', async () => {
+    const harness = makeHarness({
+      candidates: [freeModel('openrouter/current:free'), freeModel('opencode/free-alt')],
+      config: { discoveryTtlMs: 0 }
+    });
+    harness.discover.mockResolvedValueOnce([freeModel('openrouter/current:free'), freeModel('opencode/free-alt')]);
+    harness.discover.mockResolvedValueOnce([freeModel('opencode/free-alt')]);
+
+    const before = await harness.orchestrator.checkFreeModelStatus('ses_1', {
+      providerID: 'openrouter',
+      modelID: 'current:free'
+    });
+    const after = await harness.orchestrator.checkFreeModelStatus('ses_1', {
+      providerID: 'openrouter',
+      modelID: 'current:free'
+    });
+
+    expect(before?.state).toBe('ELIGIBLE');
+    expect(after?.state).toBe('REMOVED');
+    expect(after?.replacement?.id).toBe('opencode/free-alt');
+    expect(harness.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('REMOVED'),
+      'warning',
+      'AutoPilot free model'
+    );
+  });
+
+  it('falls back to the first still-free candidate in ranked order when the active model became paid', async () => {
+    const harness = makeHarness({
+      candidates: [
+        paidModel('openrouter/alpha:free'),
+        freeModel('opencode/first-free'),
+        freeModel('opencode/second-free')
+      ],
+      messages: messagesWith()
+    });
+
+    const outcome = await harness.orchestrator.handleSessionError(rateLimitedEvent());
+
+    expect(outcome.action).toBe('FALLBACK');
+    expect(outcome.newModelId).toBe('opencode/first-free');
+    expect(harness.fork).toHaveBeenCalledTimes(1);
+  });
+});

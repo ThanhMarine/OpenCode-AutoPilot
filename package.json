@@ -1,6 +1,6 @@
 {
   "name": "opencode-autopilot",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Free model discovery, ranking and fallback for OpenCode",
   "type": "module",
@@ -11,6 +11,8 @@
     "lint": "eslint src/**/*.ts",
     "typecheck": "tsc --noEmit",
     "docs:check": "node scripts/check-docs.mjs",
+    "list-free": "node scripts/list-free-models.mjs",
+    "approvals": "node scripts/approvals.mjs",
     "probe:switch-model": "node scripts/probe-switch-model.mjs",
     "verify": "npm run typecheck && npm run lint && npm run build && npm run docs:check && npm test",
     "clean": "rm -rf dist"

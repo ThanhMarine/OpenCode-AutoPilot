@@ -6,8 +6,8 @@
 > toasts and `pendingApprovalsMessage()`. 2026-12-29 adds fingerprint-bound
 > replay confirmation: `destructive-operation` / `external-side-effect`
 > approvals carry an optional `targetFingerprint` and block auto-continue until
-> explicitly approved. Interactive approve/reject commands remain future work
-> (decisions are currently recorded through the API/tests).
+> explicitly approved. Human-only local approve/reject via `npm run approvals`
+> (requires `--by` and `--reason`; not exposed as a plugin tool).
 
 ## 1. Purpose
 
@@ -205,8 +205,9 @@ a tool-using probe linked `toolParts: true`. Evidence:
 - Evidence is text-only: a purely tool-calling turn completes without a text
   summary (flagged through `links.toolParts`).
 - Approval decisions are recorded through the API (`requestApproval` /
-  `decideApproval`) and pending requests are surfaced in toasts/tool output;
-  dedicated interactive approve/reject commands are not implemented yet.
+  `decideApproval`) and pending requests are surfaced in toasts/tool output.
+  Human-only local approve/reject is available via `npm run approvals -- list|approve|reject`
+  (requires `--by` and `--reason`; not exposed as a plugin tool).
 - Auto-continue still refuses tool-using turns after replay classification
   unless an approval bound to the exact plan fingerprint was granted; the
   interrupted-tool live probe covers a user abort, not provider-failure recovery.

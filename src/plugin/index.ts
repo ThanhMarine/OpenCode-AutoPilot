@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import { ModelRegistry } from '../discovery/model-registry.js';
 import type { NormalizedModel } from '../discovery/types.js';
-import { freePolicy } from '../eligibility/free-policy.js';
 import { CapabilityRanker } from '../ranking/ranker.js';
 import { AvailabilityMonitor } from '../availability/monitor.js';
 import { FallbackPolicy } from '../fallback/policy.js';
@@ -43,11 +42,13 @@ function textFromParts(parts?: Array<{ type: string; text?: string }>): string |
   return text.length > 0 ? text : undefined;
 }
 
-async function discoverFreeCandidates(): Promise<NormalizedModel[]> {
+async function discoverRankedModels(): Promise<NormalizedModel[]> {
   const registry = new ModelRegistry();
   const models = await registry.discoverAll();
-  const free = models.filter(model => freePolicy.evaluate(model).status === 'ELIGIBLE');
-  return new CapabilityRanker({ category: 'coding' }).rank(free).map(entry => entry.model);
+  // Return the full ranked catalog so the orchestrator can tell a removed free
+  // model from one that became paid or unverifiable. FreePolicy still gates
+  // every fallback selection; ranked order is preserved for replacements.
+  return new CapabilityRanker({ category: 'coding' }).rank(models).map(entry => entry.model);
 }
 
 export interface PluginRetryStatus {
@@ -141,6 +142,9 @@ export const AutoPilotPlugin: PluginFactory = async (
   const trackGoals =
     readBoolean(options['trackGoals'], true) && process.env['AUTOPILOT_TRACK_GOALS'] !== 'false';
 
+  const proactiveFreeWatch =
+    readBoolean(options['watchFreeModels'], true) && process.env['AUTOPILOT_FREE_WATCH'] !== 'false';
+
   const monitor = new AvailabilityMonitor({ maxRetries: 3 });
   const policy = new FallbackPolicy({ maxFallbackAttempts: 3, cooldownMs: 60_000 });
   const recovery = new SessionRecovery({}, new SdkSessionForker(input.client, input.directory));
@@ -217,7 +221,7 @@ export const AutoPilotPlugin: PluginFactory = async (
   const orchestrator = new PluginFallbackOrchestrator({
     client: input.client,
     directory: input.directory,
-    discoverCandidates: discoverFreeCandidates,
+    discoverCandidates: discoverRankedModels,
     store,
     monitor,
     policy,
@@ -226,13 +230,14 @@ export const AutoPilotPlugin: PluginFactory = async (
     log,
     runtimeState,
     ...(goalTracker ? { goalTracker } : {}),
-    config: { autoContinue }
+    config: { autoContinue, proactiveFreeWatch }
   });
 
   await log('info', 'AutoPilot plugin loaded', {
     directory: input.directory,
     autoContinue,
-    trackGoals
+    trackGoals,
+    proactiveFreeWatch
   });
 
   return {
@@ -320,6 +325,12 @@ export const AutoPilotPlugin: PluginFactory = async (
           textFromParts(output?.parts),
           output?.message?.id ?? hookInput.messageID
         );
+      }
+      if (hookInput.model && proactiveFreeWatch) {
+        // Fire-and-forget: never block sending the user's message on discovery.
+        void orchestrator
+          .checkFreeModelStatus(hookInput.sessionID, hookInput.model)
+          .catch(() => undefined);
       }
       return Promise.resolve();
     }

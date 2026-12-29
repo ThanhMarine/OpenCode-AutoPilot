@@ -1,4 +1,5 @@
 import type { FreeVerificationResult, ProviderAdapter } from '../discovery/types.js';
+import { redactSensitiveText } from '../skills/redact.js';
 
 export interface VerificationConfig {
   recheckIntervalMs: number;
@@ -46,7 +47,25 @@ export class FreeVerificationService {
       };
     }
 
-    const result = await adapter.verifyFreeStatus(modelId);
+    let result: FreeVerificationResult;
+    try {
+      result = await adapter.verifyFreeStatus(modelId);
+    } catch (error) {
+      const detail = redactSensitiveText(
+        error instanceof Error ? error.message : String(error)
+      );
+      // Fail closed: drop any previous cached verdict so a later call cannot
+      // resurrect a stale ELIGIBLE result after a failed re-verification.
+      this.cache.delete(cacheKey);
+      return {
+        modelId,
+        provider: providerId,
+        status: 'INELIGIBLE_UNKNOWN',
+        evidence: `Free verification failed for ${providerId}: ${detail}`,
+        verifiedAt: new Date().toISOString(),
+        method: 'api-verification'
+      };
+    }
     this.cache.set(cacheKey, { result, timestamp: Date.now() });
     return result;
   }

@@ -2,7 +2,7 @@
 
 > **Date:** 2026-12-29
 > **Tag:** `v0.2.0` (local; no git remote configured)
-> **Tests at v0.2.0:** **571/571 tests across 32 suites**; typecheck, lint, build and docs:check clean.
+> **Tests at v0.2.0:** **619/619 tests across 35 suites**; typecheck, lint, build and docs:check clean.
 > **Previous release:** `docs/RELEASE_NOTES_v0.1.0.md` (historical v0.1.0 snapshot: 26 suites, all passing).
 
 ## Summary
@@ -114,8 +114,8 @@ captured a live interrupted tool execution.
 
 ## Verification
 
-- `npm run verify` -> typecheck, lint, build, docs:check and **571/571 tests
-  across 32 suites** pass.
+- `npm run verify` -> typecheck, lint, build, docs:check and **619/619 tests
+  across 35 suites** pass.
 - Live evidence (all authorized with `AUTHORIZED_TEST=true`, isolated temp
   workspaces, sessions and workspaces cleaned up):
   - `docs/audits/AUDIT_2026-12-28_SWITCH_MODEL_LIVE.md` - v2 `switchModel`

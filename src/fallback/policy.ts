@@ -1,5 +1,6 @@
 import type { NormalizedModel } from '../discovery/types.js';
 import type { AvailabilityState } from '../availability/states.js';
+import { freePolicy } from '../eligibility/free-policy.js';
 
 export type FallbackAction = 'RETRY' | 'COOLDOWN' | 'FALLBACK' | 'PAUSE';
 
@@ -138,10 +139,14 @@ export class FallbackPolicy {
     eligibleModels: NormalizedModel[],
     excludedModels: string[]
   ): NormalizedModel[] {
+    // Preserve the caller's order: candidates arrive ranked by capability and
+    // must already be filtered by FreePolicy (fresh, metadata-verified free).
+    // Sorting by verifiedAt here would silently discard that ranking and could
+    // prefer a different free model after the current one expires or changes.
     return eligibleModels
       .filter(m => m.id !== failedModel.id)
       .filter(m => !excludedModels.includes(m.id))
-      .sort((a, b) => b.freeStatus.verifiedAt.localeCompare(a.freeStatus.verifiedAt));
+      .filter(m => freePolicy.evaluate(m).status === 'ELIGIBLE');
   }
 
   private getPauseReason(

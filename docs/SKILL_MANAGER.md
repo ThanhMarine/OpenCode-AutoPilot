@@ -13,7 +13,7 @@
 - **Untrusted input.** Every record goes through the same validator whether it
   comes from the verified inventory or from disk discovery.
 - **Recommendation is not activation.** The registry can rank and recommend
-  skills; activating one is a separate, approval-gated action (not implemented).
+  skills; activating one is a separate, approval-gated action implemented in `src/skills/activation.ts` (`requestActivation` → `decide` → `activate`, fail-closed for pending/rejected).
 - **No secrets.** Skill metadata never carries credentials; dependency notes are
   descriptive strings only.
 - **Deterministic.** Listing is sorted by id; refresh is atomic.
@@ -257,8 +257,8 @@ Skills never receive provider credentials.
 - The content scanner remains advisory: it is not a sandbox, and paraphrased
   attacks can still evade it. Pattern + semantic heuristics reduce but do not
   eliminate that risk.
-- Phase 1 caveats remain open: mid-flight interruption is PARTIAL;
-  quota-exhaustion detection logic is unit-tested for quota-exhausted codes and
-  `isRetryable` signals, but real end-to-end quota-exhausted payload capture is
-  UNKNOWN; a real structured `session.error` payload was PARTIALLY VERIFIED
-  (see `docs/audits/AUDIT_2026-11-06_SESSION_ERROR.md`).
+- Phase 1 caveats: mid-flight interruption is PARTIAL; quota-exhaustion detection
+  logic is unit-tested but real end-to-end quota-exhausted payload capture is an
+  accepted **UNKNOWN** limitation (`docs/audits/AUDIT_2026-12-29_QUOTA_CAPTURE.md`);
+  real structured `session.error` payload is VERIFIED (OpenRouter `APIError` 401
+  → checkpoint → SDK fork to metadata-verified free model, `docs/audits/AUDIT_2026-12-29_REAL_PROVIDER_FALLBACK.md`).

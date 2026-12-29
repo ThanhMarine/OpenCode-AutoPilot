@@ -1,6 +1,7 @@
 import type { ModelMetadata, ProviderAdapter, NormalizedModel } from './types.js';
 import { OpenCodeZenAdapter } from './providers/opencode-zen.js';
 import { OpenRouterAdapter } from './providers/openrouter.js';
+import { freePolicy } from '../eligibility/free-policy.js';
 
 export class ModelRegistry {
   private adapters: Map<string, ProviderAdapter> = new Map<string, ProviderAdapter>();
@@ -21,14 +22,29 @@ export class ModelRegistry {
     this.adapters.set(adapter.providerId, adapter);
   }
 
-  async discoverAll(): Promise<NormalizedModel[]> {
+  getAdapterIds(): string[] {
+    return Array.from(this.adapters.keys());
+  }
+
+  /**
+   * Discover and normalize models from every registered adapter.
+   *
+   * Default behavior tolerates a failing provider (returns the models from the
+   * remaining providers). With `strict: true`, failure of every provider throws
+   * a sanitized error so CLI/operator surfaces can exit non-zero instead of
+   * presenting an empty catalog as "no free models".
+   */
+  async discoverAll(options: { strict?: boolean } = {}): Promise<NormalizedModel[]> {
     const allModels: NormalizedModel[] = [];
+    const failures: string[] = [];
+    let succeeded = 0;
 
     for (const adapter of this.adapters.values()) {
       try {
         const rawModels = await adapter.discoverModels();
         const normalized = await this.normalizeModels(adapter, rawModels);
         allModels.push(...normalized);
+        succeeded++;
 
         this.discoveryHistory.push({
           timestamp: new Date().toISOString(),
@@ -37,8 +53,16 @@ export class ModelRegistry {
           models: rawModels.map(m => m.id)
         });
       } catch (error) {
-        console.error(`Failed to discover models from ${adapter.providerId}:`, error);
+        const detail = error instanceof Error ? error.message : String(error);
+        failures.push(`${adapter.providerId}: ${detail}`);
+        if (!options.strict) {
+          console.error(`Failed to discover models from ${adapter.providerId}:`, error);
+        }
       }
+    }
+
+    if (options.strict && this.adapters.size > 0 && succeeded === 0) {
+      throw new Error(`Model discovery failed for all providers (${failures.join('; ')})`);
     }
 
     this.deduplicateAndStore(allModels);
@@ -97,8 +121,12 @@ export class ModelRegistry {
     return Array.from(this.models.values());
   }
 
+  /**
+   * Returns only currently verified free models. Delegates to FreePolicy so a
+   * stale verification lease or pricing mismatch is never treated as eligible.
+   */
   getEligibleModels(): NormalizedModel[] {
-    return Array.from(this.models.values()).filter(m => m.freeStatus.status === 'ELIGIBLE');
+    return freePolicy.filterEligible(Array.from(this.models.values()));
   }
 
   getModelsByProvider(provider: string): NormalizedModel[] {

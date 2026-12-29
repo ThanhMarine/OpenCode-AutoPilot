@@ -170,6 +170,29 @@ describe('ModelRegistry', () => {
     expect(otherModels).toHaveLength(1);
   });
 
+  it('excludes models whose free verification lease expired', async () => {
+    const staleAdapter: ProviderAdapter = {
+      providerId: 'stale',
+      providerName: 'Stale',
+      discoverModels: async () => [createMockModel({ id: 'stale/model', provider: 'stale', pricing: 'free' })],
+      getModelMetadata: async () => null,
+      verifyFreeStatus: async modelId => ({
+        modelId,
+        provider: 'stale',
+        status: 'ELIGIBLE',
+        evidence: 'old verification',
+        verifiedAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+        method: 'api-verification'
+      })
+    };
+    registry.registerAdapter(staleAdapter);
+
+    await registry.discoverAll();
+
+    expect(registry.getAllModels().some(m => m.id === 'stale/model')).toBe(true);
+    expect(registry.getEligibleModels().some(m => m.id === 'stale/model')).toBe(false);
+  });
+
   it('handles adapter errors gracefully', async () => {
     mockAdapter.setShouldThrow(true);
 

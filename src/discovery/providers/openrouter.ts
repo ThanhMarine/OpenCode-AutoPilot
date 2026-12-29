@@ -46,7 +46,7 @@ interface OpenRouterEvaluation {
 export class OpenRouterAdapter implements ProviderAdapter {
   readonly providerId = 'openrouter';
   readonly providerName = 'OpenRouter';
-  private readonly catalog: { getLines(): string[] };
+  private readonly catalog: { getLines(): string[] | Promise<string[]> };
   private readonly metadata: RemoteJsonCache;
 
   constructor(options: MetadataAdapterOptions = {}) {
@@ -61,7 +61,7 @@ export class OpenRouterAdapter implements ProviderAdapter {
   }
 
   async discoverModels(): Promise<ModelMetadata[]> {
-    const lines = this.catalog.getLines();
+    const lines = await this.catalog.getLines();
     const metadata = await this.loadMetadata();
     const models: ModelMetadata[] = [];
     const discoveredAt = new Date().toISOString();

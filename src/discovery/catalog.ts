@@ -1,5 +1,6 @@
 import { ModelRegistry } from './model-registry.js';
 import type { NormalizedModel } from './types.js';
+import { freePolicy } from '../eligibility/free-policy.js';
 
 export class ModelCatalog {
   private registry: ModelRegistry;
@@ -19,8 +20,12 @@ export class ModelCatalog {
     return this.registry.getAllModels();
   }
 
+  /**
+   * Returns only currently verified free models: status must be ELIGIBLE and
+   * the verification timestamp must still be inside the free-policy TTL.
+   */
   getEligible(): NormalizedModel[] {
-    return this.registry.getEligibleModels();
+    return freePolicy.filterEligible(this.registry.getAllModels());
   }
 
   getByProvider(provider: string): NormalizedModel[] {
@@ -35,12 +40,17 @@ export class ModelCatalog {
     return this.lastDiscovery;
   }
 
+  isStale(maxAgeMs = 24 * 60 * 60 * 1000): boolean {
+    if (!this.lastDiscovery) return true;
+    return Date.now() - this.lastDiscovery.getTime() > maxAgeMs;
+  }
+
   getDiscoveryHistory() {
     return this.registry.getDiscoveryHistory();
   }
 
   async ensureFresh(maxAgeMs = 24 * 60 * 60 * 1000): Promise<NormalizedModel[]> {
-    if (!this.lastDiscovery || Date.now() - this.lastDiscovery.getTime() > maxAgeMs) {
+    if (this.isStale(maxAgeMs)) {
       return this.refresh();
     }
     return this.getAll();
